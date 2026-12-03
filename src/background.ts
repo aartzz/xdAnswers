@@ -89,6 +89,25 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         });
         return true;
     }
+    if (request.type === 'warmup') {
+        const url = request.payload && request.payload.url;
+        if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+            try { sendResponse({ success: false }); } catch (e) {}
+            return false;
+        }
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort('Timeout'), 5000);
+        fetch(url, { method: 'HEAD', cache: 'no-store', signal: controller.signal })
+            .then(() => {
+                clearTimeout(timeoutId);
+                try { sendResponse({ success: true }); } catch (e) {}
+            })
+            .catch(() => {
+                clearTimeout(timeoutId);
+                try { sendResponse({ success: false }); } catch (e) {}
+            });
+        return true;
+    }
     if (request.type === 'fetch') {
         try {
             const { url, method, headers, data, responseType, timeout } = request.payload as any;

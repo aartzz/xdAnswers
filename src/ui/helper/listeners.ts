@@ -18,6 +18,7 @@
     chrome.storage.onChanged.addListener((changes, area) => {
         if (area === 'local' && changes.xdAnswers_settings) {
             window.xdAnswers.loadSettings().then(() => {
+                if (I.warmProviderConnection) I.warmProviderConnection();
                 if (!window.xdAnswers.helperContainer) return;
                 window.xdAnswers.updateHelperBaseStyles();
                 // Update footer model name
@@ -78,5 +79,7 @@
     });
 
     // Kickoff: load settings on script load
-    window.xdAnswers.loadSettings();
+    window.xdAnswers.loadSettings().then(() => {
+        if (I.startProviderWarmup) I.startProviderWarmup();
+    }).catch(() => { /* settings load failed; answer flow will report it */ });
 })();

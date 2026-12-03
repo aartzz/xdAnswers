@@ -4,6 +4,8 @@
     window.xdAnswers = window.xdAnswers || ({} as XdAnswers);
     window.xdAnswers._internal = window.xdAnswers._internal || ({} as XdAnswersInternal);
 
+    const I = window.xdAnswers._internal;
+
     type RequestOptions = XdMakeRequestOptions & { _retryCount?: number };
     type StreamOptions = XdStreamRequestOptions & { _retryCount?: number };
 
@@ -216,6 +218,46 @@
             }
         };
     };
+
+    // Warm the provider origin before the first answer request: DNS + TCP + TLS
+    // and a background-worker wake-up are paid at page load instead of when the
+    // user clicks answer. A HEAD request carries no API key and its response is
+    // irrelevant; the connection is what matters.
+    function warmProviderConnection(force?: boolean): void {
+        try {
+            const settings = window.xdAnswers.settings;
+            if (!settings) return;
+            const I = window.xdAnswers._internal;
+            const active = I.getActiveProvider ? I.getActiveProvider(settings) : null;
+            if (!active) return;
+            const effective = I.getEffectiveSettings ? I.getEffectiveSettings(settings) : null;
+            const url = effective && effective.baseUrl;
+            if (!url) return;
+            const now = Date.now();
+            const last = Number(I._lastWarmupAt) || 0;
+            if (!force && now - last < 60000) return;
+            I._lastWarmupAt = now;
+            chrome.runtime.sendMessage({ type: 'warmup', payload: { url: String(url) } }, () => {
+                void chrome.runtime.lastError;
+            });
+        } catch (e) { /* warmup is best-effort */ }
+    }
+
+    function startProviderWarmup(): void {
+        if (I._warmupTimer) return;
+        if (document.visibilityState === 'visible') warmProviderConnection(true);
+        // Sockets usually survive a few minutes; refresh well before that and
+        // only while the test tab is visible.
+        I._warmupTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') warmProviderConnection(false);
+        }, 90000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') warmProviderConnection(true);
+        });
+    }
+
+    window.xdAnswers._internal.warmProviderConnection = warmProviderConnection;
+    window.xdAnswers._internal.startProviderWarmup = startProviderWarmup;
 
     window.xdAnswers.addStyle = function(css: string): void {
         let el = document.querySelector<HTMLStyleElement>('style[data-app-style]');

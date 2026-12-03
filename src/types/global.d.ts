@@ -346,6 +346,12 @@ interface XdAnswersInternal {
     getActiveProvider(s: XdSettings): XdProviderConfig | null;
     getEffectiveSettings(s: XdSettings): XdEffectiveSettings;
     getEffectiveSettingsForRun(s: XdSettings, run: XdConsensusRun): XdEffectiveSettings;
+
+    // Connection warm-up (src/core/http.ts)
+    warmProviderConnection?: (force?: boolean) => void;
+    startProviderWarmup?: () => void;
+    _lastWarmupAt?: number;
+    _warmupTimer?: ReturnType<typeof setInterval>;
     getVersionString(): string;
     resolvePositionPreset(preset: string): XdPositionPreset;
 
