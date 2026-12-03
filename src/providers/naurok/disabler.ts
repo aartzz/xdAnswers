@@ -14,11 +14,14 @@
 //   * fullscreen/visibility checks are neutralized and the fullscreen gate is
 //     hidden and removed, so the test never blocks on or flashes a modal.
 import { makeNative, definePrototypeGetter } from '../../core/disabler/stealth';
+import { getDisablerOptions } from '../../core/disabler/options';
 
 (function () {
     'use strict';
 
     if (location.hostname.indexOf('naurok') === -1) return;
+
+    const disablerOptions = getDisablerOptions();
 
     const BETA_SESSION_RE = /\/(?:test-beta|test)\/api\/session(?:\?|$)/;
     const BETA_FOCUS_RE = /\/(?:test-beta|test)\/api\/focus(?:\?|$)/;
@@ -46,18 +49,22 @@ import { makeNative, definePrototypeGetter } from '../../core/disabler/stealth';
     function installBetaFullscreenBypass(): void {
         if (!isBetaPage) return;
         try {
-            definePrototypeGetter(Document.prototype, 'fullscreenEnabled', () => true, 'get fullscreenEnabled');
-            definePrototypeGetter(Document.prototype, 'fullscreenElement', () => document.documentElement, 'get fullscreenElement');
-            if ('webkitFullscreenElement' in Document.prototype) {
-                definePrototypeGetter(Document.prototype, 'webkitFullscreenElement', () => document.documentElement, 'get webkitFullscreenElement');
+            if (disablerOptions.fullscreen) {
+                definePrototypeGetter(Document.prototype, 'fullscreenEnabled', () => true, 'get fullscreenEnabled');
+                definePrototypeGetter(Document.prototype, 'fullscreenElement', () => document.documentElement, 'get fullscreenElement');
+                if ('webkitFullscreenElement' in Document.prototype) {
+                    definePrototypeGetter(Document.prototype, 'webkitFullscreenElement', () => document.documentElement, 'get webkitFullscreenElement');
+                }
+                const noop = makeNative(function () { return Promise.resolve(); }, 'requestFullscreen');
+                const docProto = Document.prototype as any;
+                const elProto = Element.prototype as any;
+                docProto.exitFullscreen = noop;
+                if ('webkitExitFullscreen' in docProto) docProto.webkitExitFullscreen = noop;
+                elProto.requestFullscreen = noop;
+                if ('webkitRequestFullscreen' in elProto) elProto.webkitRequestFullscreen = noop;
             }
-            const noop = makeNative(function () { return Promise.resolve(); }, 'requestFullscreen');
-            const docProto = Document.prototype as any;
-            const elProto = Element.prototype as any;
-            docProto.exitFullscreen = noop;
-            if ('webkitExitFullscreen' in docProto) docProto.webkitExitFullscreen = noop;
-            elProto.requestFullscreen = noop;
-            if ('webkitRequestFullscreen' in elProto) elProto.webkitRequestFullscreen = noop;
+
+            if (!disablerOptions.fullscreen && !disablerOptions.focus) return;
 
             // The global disabler deliberately lets fullscreenchange listeners
             // run with a null element; test-beta reacts to that by showing the
@@ -65,16 +72,16 @@ import { makeNative, definePrototypeGetter } from '../../core/disabler/stealth';
             // listener registration on test pages instead.
             const origAddEventListener = EventTarget.prototype.addEventListener;
             EventTarget.prototype.addEventListener = makeNative(function (this: any, type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) {
-                if (type === 'fullscreenchange' || type === 'webkitfullscreenchange') return;
+                if (disablerOptions.fullscreen && (type === 'fullscreenchange' || type === 'webkitfullscreenchange')) return;
                 // Window/document blur, pagehide and visibilitychange are classic unfocus telemetry triggers.
-                if ((this === window || this === document) && (type === 'blur' || type === 'pagehide' || type === 'visibilitychange')) return;
+                if (disablerOptions.focus && (this === window || this === document) && (type === 'blur' || type === 'pagehide' || type === 'visibilitychange')) return;
                 return origAddEventListener.call(this, type, listener, options);
             }, 'addEventListener');
         } catch (e) { /* property patch failed */ }
     }
 
     function installBetaFocusGuard(): void {
-        if (!isBetaPage) return;
+        if (!isBetaPage || !disablerOptions.overlays) return;
 
         // Hide the fullscreen gate from the first paint. The started test still
         // needs the gate's button clicked, so keep the node in the DOM briefly
@@ -126,7 +133,7 @@ import { makeNative, definePrototypeGetter } from '../../core/disabler/stealth';
             w.__xdAnswersNaurokFetchHooked = true;
             w.fetch = function (this: any, input: any, init?: any) {
                 const url = (typeof input === 'string') ? input : (input && input.url) || '';
-                if (BETA_FOCUS_RE.test(url)) {
+                if (disablerOptions.network && BETA_FOCUS_RE.test(url)) {
                     console.log('[xdAnswers/naurok] Blocked test-beta focus telemetry:', url);
                     return Promise.resolve(blockedFocusResponse());
                 }
@@ -168,7 +175,7 @@ import { makeNative, definePrototypeGetter } from '../../core/disabler/stealth';
                 return origOpen.apply(this, arguments as any);
             };
             proto.send = function (this: any) {
-                if (this.__xdUrl && BETA_FOCUS_RE.test(this.__xdUrl)) {
+                if (disablerOptions.network && this.__xdUrl && BETA_FOCUS_RE.test(this.__xdUrl)) {
                     console.log('[xdAnswers/naurok] Blocked test-beta focus XHR:', this.__xdUrl);
                     try {
                         Object.defineProperty(this, 'readyState', { value: 4, configurable: true });
@@ -198,7 +205,7 @@ import { makeNative, definePrototypeGetter } from '../../core/disabler/stealth';
     try {
         const origBeacon = navigator.sendBeacon.bind(navigator);
         navigator.sendBeacon = function (url: string | URL, data?: BodyInit | null): boolean {
-            if (BETA_FOCUS_RE.test(String(url))) {
+            if (disablerOptions.network && BETA_FOCUS_RE.test(String(url))) {
                 console.log('[xdAnswers/naurok] Blocked test-beta focus beacon:', String(url));
                 return true;
             }

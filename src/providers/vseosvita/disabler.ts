@@ -10,10 +10,14 @@
 //      through a postMessage bridge (source: 'xd-disabler', provider: 'vseosvita').
 //   2. vseosvita uses Vue with fullscreen computed properties; those instances
 //      are patched here (plus a small layout fix for the fixed header).
+import { getDisablerOptions } from '../../core/disabler/options';
+
 (function () {
     'use strict';
 
     if (location.hostname.indexOf('vseosvita.ua') === -1) return;
+
+    const disablerOptions = getDisablerOptions();
 
     // ── Topic sniffing ────────────────────────────────────────────────
     let _vseosvitaTopic: string | null = null;
@@ -147,18 +151,20 @@
         }
     }
 
-    patchVueInstance();
-    setTimeout(patchVueInstance, 500);
-    setTimeout(patchVueInstance, 1500);
-    setTimeout(patchVueInstance, 3000);
-
-    const hammerInterval = setInterval(function() {
-        if (!location.hostname.includes('vseosvita.ua')) {
-            clearInterval(hammerInterval);
-            return;
-        }
+    if (disablerOptions.fullscreen) {
         patchVueInstance();
-    }, 100);
+        setTimeout(patchVueInstance, 500);
+        setTimeout(patchVueInstance, 1500);
+        setTimeout(patchVueInstance, 3000);
+
+        const hammerInterval = setInterval(function() {
+            if (!location.hostname.includes('vseosvita.ua')) {
+                clearInterval(hammerInterval);
+                return;
+            }
+            patchVueInstance();
+        }, 100);
+    }
 
     // Add top padding to the test container so the fixed header doesn't cover timer/questions
     function addTopPadding(): void {

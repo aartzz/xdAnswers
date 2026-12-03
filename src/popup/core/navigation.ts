@@ -89,6 +89,7 @@ export function initAospSettingsNavigation() {
                     fg.classList.remove('hidden');
                     fg.style.display = '';
                 });
+                window.dispatchEvent(new Event('xd:settings-search-reset'));
                 return;
             }
 

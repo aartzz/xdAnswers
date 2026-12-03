@@ -1,8 +1,11 @@
 // @ts-nocheck — page-world module bundled into dist/disabler.js (see src/core/disabler/page.ts).
 // Global fullscreen bypass, applied on all platforms.
 import { makeNative, definePrototypeGetter } from './stealth';
+import { getDisablerOptions } from './options';
 
 export function installFullscreenBypass() {
+    if (!getDisablerOptions().fullscreen) return;
+
     // ═══════════════════════════════════════════════════════════════════════════════
     //  GLOBAL FULLSCREEN BYPASS — applies to ALL platforms
     //  Educational platforms (vseosvita, naurok, classtime, etc.) check

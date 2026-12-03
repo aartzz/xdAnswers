@@ -1,8 +1,11 @@
 // @ts-nocheck — page-world module bundled into dist/disabler.js (see src/core/disabler/page.ts).
 // Hides common anti-cheat signals that are readable from stable Web APIs.
 import { makeNative, definePrototypeGetter } from './stealth';
+import { getDisablerOptions } from './options';
 
 export function installDetectionBypass() {
+    if (!getDisablerOptions().detect) return;
+
     // ── Picture-in-Picture ────────────────────────────────────────────────
     // Some exams flag a floating video as a split-screen/overlay violation.
     // Report no active PiP element and no Document PiP window.

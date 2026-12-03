@@ -826,6 +826,35 @@ body.theme-material3 .settings-card > .form-group:not(:has(~ .form-group:not(.hi
     border-bottom: none !important;
 }
 
+/* Detailed Disabler options: compact checkbox list. */
+body.theme-material3 .disabler-options-list {
+    padding: 0 14px 6px 14px !important;
+}
+
+body.theme-material3 .disabler-check-row {
+    margin: 0 !important;
+    padding: 3px 0 !important;
+}
+
+body.theme-material3 .disabler-check-text {
+    color: var(--m3-on-surface) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+}
+
+body.theme-material3 .disabler-check-box {
+    border-color: var(--m3-outline) !important;
+}
+
+body.theme-material3 .disabler-check:hover .disabler-check-box {
+    border-color: var(--m3-primary) !important;
+}
+
+body.theme-material3 .disabler-check input[type="checkbox"]:checked + .disabler-check-box {
+    background: var(--m3-primary) !important;
+    border-color: var(--m3-primary) !important;
+}
+
 body.theme-material3 .settings-card > .form-group:not(.toggle-group) > label:first-child {
     font-size: 12px !important;
     font-weight: 600 !important;

@@ -141,7 +141,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         hotkeyRecorder: document.getElementById('hotkey-recorder'),
         hotkeyRecorderKbd: document.getElementById('hotkey-recorder-kbd'),
         hotkeyClear: document.getElementById('hotkey-clear'),
-        disablerToggle: document.getElementById('disabler-toggle')
+        disablerToggle: document.getElementById('disabler-toggle'),
+        disablerOptionToggles: {
+            fullscreen: document.getElementById('disabler-opt-fullscreen'),
+            focus: document.getElementById('disabler-opt-focus'),
+            clipboard: document.getElementById('disabler-opt-clipboard'),
+            keyboard: document.getElementById('disabler-opt-keyboard'),
+            network: document.getElementById('disabler-opt-network'),
+            overlays: document.getElementById('disabler-opt-overlays'),
+            timing: document.getElementById('disabler-opt-timing'),
+            detect: document.getElementById('disabler-opt-detect'),
+            stealth: document.getElementById('disabler-opt-stealth')
+        }
     });
 
     setSettings(await loadSettings());

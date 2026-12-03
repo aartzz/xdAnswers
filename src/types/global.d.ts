@@ -98,6 +98,27 @@ interface XdCustomization {
     textColor: string;
 }
 
+interface XdDisablerOptions {
+    /** Spoof fullscreen state and block fullscreen requests/exits. */
+    fullscreen: boolean;
+    /** Hide tab switches, blur and visibility changes. */
+    focus: boolean;
+    /** Keep copy/cut/context-menu actions out of page anti-cheat handlers. */
+    clipboard: boolean;
+    /** Guard PrintScreen and devtools keyboard shortcuts. */
+    keyboard: boolean;
+    /** Drop violation/telemetry requests ("bad packets"). */
+    network: boolean;
+    /** Auto-dismiss rules/fullscreen/violation overlays. */
+    overlays: boolean;
+    /** Keep performance.now()/requestAnimationFrame monotonic. */
+    timing: boolean;
+    /** Hide PiP, incognito quota and webdriver markers. */
+    detect: boolean;
+    /** Hide monkey-patched APIs from Function.toString / descriptor checks. */
+    stealth: boolean;
+}
+
 interface XdSettings {
     providers: XdProviderConfig[];
     activeProviderId: string;
@@ -127,6 +148,7 @@ interface XdSettings {
     rememberDragPosition: boolean;
     savedPosition: { top: string; left: string } | null;
     disablerEnabled: boolean;
+    disablerOptions: XdDisablerOptions;
     customization: XdCustomization;
     consensus: XdConsensusSettings;
     customThemes: unknown[];

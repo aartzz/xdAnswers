@@ -81,6 +81,17 @@
         rememberDragPosition: false,
         savedPosition: null,
         disablerEnabled: false,
+        disablerOptions: {
+            fullscreen: true,
+            focus: true,
+            clipboard: true,
+            keyboard: true,
+            network: true,
+            overlays: true,
+            timing: true,
+            detect: true,
+            stealth: true
+        },
         customization: {
             glowEffect: false,
             borderColor: '#cccccc',

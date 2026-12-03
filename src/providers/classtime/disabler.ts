@@ -9,21 +9,26 @@
 //   * the running session registers a beforeunload warning.
 // The global disabler already handles focus/visibility/fullscreen detection.
 import { makeNative } from '../../core/disabler/stealth';
+import { getDisablerOptions } from '../../core/disabler/options';
 
 (function() {
     'use strict';
 
     if (!/(^|\.)classtime\.com$/.test(location.hostname)) return;
 
+    const disablerOptions = getDisablerOptions();
+
     // Let the browser perform copy, cut and paste. The page listens for these
     // events in the React capture phase and calls preventDefault(); stopping the
     // event at the window capture phase keeps the native clipboard behaviour.
     try {
-        const clipboardEvents = ['copy', 'cut', 'paste'];
-        for (const type of clipboardEvents) {
-            window.addEventListener(type, function(event: Event) {
-                event.stopImmediatePropagation();
-            }, true);
+        if (disablerOptions.clipboard) {
+            const clipboardEvents = ['copy', 'cut', 'paste'];
+            for (const type of clipboardEvents) {
+                window.addEventListener(type, function(event: Event) {
+                    event.stopImmediatePropagation();
+                }, true);
+            }
         }
     } catch (e) { /* ignore */ }
 

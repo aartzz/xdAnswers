@@ -12,15 +12,21 @@ import { installFocusBypass } from './focus';
 import { installFullscreenBypass } from './fullscreen';
 import { installTimingGuard } from './timing';
 import { installDetectionBypass } from './detect';
+import { getDisablerOptions } from './options';
 
 (function() {
     'use strict';
 
-    installStealthGuard();
+    const options = getDisablerOptions();
+    const active = Object.keys(options).filter(key => options[key as keyof typeof options]);
+
+    // Each module re-reads the same snapshot, so provider patches can gate the
+    // same flags without another bridge.
+    if (options.stealth) installStealthGuard();
     installFocusBypass();
     installFullscreenBypass();
     installTimingGuard();
     installDetectionBypass();
 
-    console.log('[xdAnswers Disabler] Global anti-detect active (blur/focus/visibility/fullscreen/PiP/quota bypass)');
+    console.log('[xdAnswers Disabler] Active options:', active.join(', ') || 'none');
 })();

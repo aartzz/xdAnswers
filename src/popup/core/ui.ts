@@ -225,6 +225,12 @@ export function populateUI() {
 
     // Disabler toggle
     if (el.disablerToggle) el.disablerToggle.checked = !!settings.disablerEnabled;
+    if (el.disablerOptionToggles) {
+        const options = settings.disablerOptions || {};
+        for (const [key, toggle] of Object.entries(el.disablerOptionToggles)) {
+            if (toggle) (toggle as HTMLInputElement).checked = options[key] !== false;
+        }
+    }
 
     // Consensus toggle
     if (el.consensusToggle) el.consensusToggle.checked = !!(settings.consensus && settings.consensus.enabled);

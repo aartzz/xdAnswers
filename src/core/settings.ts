@@ -91,7 +91,7 @@
                     delete p.apiKey;
                 }
 
-                s = { ...s, ...p, providers: p.providers || [], customization: { ...s.customization, ...(p.customization || {}) } };
+                s = { ...s, ...p, providers: p.providers || [], customization: { ...s.customization, ...(p.customization || {}) }, disablerOptions: { ...s.disablerOptions, ...(p.disablerOptions || {}) } };
 
                 // Очистити закриті Unturf Qwen / Vision провайдери та старі
                 // непрацюючі дефолтні web-search провайдери.

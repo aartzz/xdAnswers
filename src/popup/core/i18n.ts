@@ -139,6 +139,21 @@ export function applyLanguage() {
     if (disablerLabel) disablerLabel.textContent = t('disablerLabel');
     const disablerHintEl = document.getElementById('disabler-hint');
     if (disablerHintEl) disablerHintEl.textContent = t('disablerHint');
+    const disablerOptionLabels = {
+        fullscreen: 'disablerOptFullscreen',
+        focus: 'disablerOptFocus',
+        clipboard: 'disablerOptClipboard',
+        keyboard: 'disablerOptKeyboard',
+        network: 'disablerOptNetwork',
+        overlays: 'disablerOptOverlays',
+        timing: 'disablerOptTiming',
+        detect: 'disablerOptDetect',
+        stealth: 'disablerOptStealth'
+    };
+    for (const [key, labelKey] of Object.entries(disablerOptionLabels)) {
+        const label = document.getElementById(`disabler-opt-${key}-label`);
+        if (label) label.textContent = t(labelKey);
+    }
     const addConsensusBtn = document.getElementById('add-consensus-run-btn');
     if (addConsensusBtn) addConsensusBtn.textContent = t('consensusAddRun');
     document.querySelector('#consensus-toggle').closest('.toggle-group').querySelector('.toggle-label').textContent = t('consensusLabel');

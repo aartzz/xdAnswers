@@ -2557,6 +2557,93 @@ input.invalid {
     border-color: rgba(239, 68, 68, 0.6);
 }
 
+/* ── Disabler detailed options ──
+   Compact circular checkboxes, closer to a preference list than a stack of
+   switch rows. Shared by both popup themes; Material 3 recolours the box. */
+.disabler-options-list {
+    padding: 0 14px 6px;
+    box-sizing: border-box;
+}
+
+.disabler-options-list.hidden {
+    display: none !important;
+}
+
+.disabler-check-row {
+    margin: 0;
+    padding: 3px 0;
+}
+
+.disabler-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.disabler-check input[type="checkbox"] {
+    position: absolute;
+    width: 0;
+    height: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.disabler-check-box {
+    position: relative;
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--m3-outline, var(--popup-border, rgba(255, 255, 255, 0.5)));
+    border-radius: 50%;
+    box-sizing: border-box;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.disabler-check-box::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 8px;
+    border: solid var(--m3-on-primary, #ffffff);
+    border-width: 0 2px 2px 0;
+    transform: translate(-50%, -60%) rotate(45deg);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.disabler-check:hover .disabler-check-box {
+    border-color: var(--m3-primary, var(--popup-border, #9aa4bf));
+}
+
+.disabler-check input[type="checkbox"]:checked + .disabler-check-box {
+    background: var(--m3-primary, var(--popup-border, #9aa4bf));
+    border-color: var(--m3-primary, var(--popup-border, #9aa4bf));
+}
+
+.disabler-check input[type="checkbox"]:checked + .disabler-check-box::after {
+    opacity: 1;
+}
+
+.disabler-check input[type="checkbox"]:focus-visible + .disabler-check-box {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--m3-primary, var(--popup-border, #9aa4bf)) 25%, transparent);
+}
+
+.disabler-check-text {
+    color: var(--m3-on-surface, var(--popup-text, inherit));
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.25;
+}
+
+/* Legacy accent is a light grey, so the tick needs a dark stroke. */
+body.theme-legacy .disabler-check-box::after {
+    border-color: #1c1c1c;
+}
+
 
 /* ── Full-page mode ──
    The toolbar popup renders at exactly 420×580. When popup.html is opened in

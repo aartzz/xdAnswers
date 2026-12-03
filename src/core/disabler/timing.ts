@@ -1,8 +1,11 @@
 // @ts-nocheck — page-world module bundled into dist/disabler.js (see src/core/disabler/page.ts).
 // Keeps timing-based bot detection from seeing time go backwards.
 import { makeNative } from './stealth';
+import { getDisablerOptions } from './options';
 
 export function installTimingGuard() {
+    if (!getDisablerOptions().timing) return;
+
     // ═══════════════════════════════════════════════════════════════════════════════
     //  GENERAL: Block common detection techniques
     // ═══════════════════════════════════════════════════════════════════════════════

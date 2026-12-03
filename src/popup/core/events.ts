@@ -123,15 +123,33 @@ export function attachEventListeners() {
             group.classList.toggle('hidden', !el.cacheToggle?.checked);
         });
     }
+    function setDisablerDependentVisibility() {
+        document.querySelectorAll('.disabler-dependent').forEach(group => {
+            group.classList.toggle('hidden', !el.disablerToggle?.checked);
+        });
+    }
     setBatchDependentVisibility();
     setCacheDependentVisibility();
+    setDisablerDependentVisibility();
+    window.addEventListener('xd:settings-search-reset', setDisablerDependentVisibility);
     for (const { el: toggle, key } of autoToggles) {
         if (!toggle) continue;
         toggle.onchange = () => {
             el.cooldownGroup.classList.toggle('hidden', !el.autoAnswerToggle.checked);
             if (toggle === el.batchToggle) setBatchDependentVisibility();
+            if (toggle === el.disablerToggle) setDisablerDependentVisibility();
             autoSave({ [key]: toggle.checked });
         };
+    }
+
+    // Per-feature disabler switches shown under the main Disabler toggle.
+    if (el.disablerOptionToggles) {
+        for (const [key, toggle] of Object.entries(el.disablerOptionToggles)) {
+            if (!toggle) continue;
+            (toggle as HTMLInputElement).onchange = () => {
+                autoSave({ [`disablerOptions.${key}`]: (toggle as HTMLInputElement).checked });
+            };
+        }
     }
 
     if (el.cacheToggle) {

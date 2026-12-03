@@ -5,15 +5,19 @@
 // Kahoot injects a visual watermark marker for proctored tests. The marker
 // should NOT be removed (that triggers detection), but its functional hooks
 // must be neutralized so it doesn't affect submission behavior.
+import { getDisablerOptions } from '../../core/disabler/options';
+
 (function () {
     'use strict';
 
     if (location.hostname.indexOf('kahoot.it') === -1) return;
 
+    const disablerOptions = getDisablerOptions();
+
     // Neutralize proctoring watermark hooks & telemetry while keeping DOM element intact
     try {
         const w = window as any;
-        if (!w.__xdAnswersKahootHooked) {
+        if (disablerOptions.focus && !w.__xdAnswersKahootHooked) {
             w.__xdAnswersKahootHooked = true;
             const vcAdd = EventTarget.prototype.addEventListener;
             EventTarget.prototype.addEventListener = function (
@@ -40,14 +44,16 @@
 
     // Prevent page from resetting input focus (Kahoot watermarks track this)
     try {
-        const bhOrig = HTMLInputElement.prototype.blur;
-        HTMLInputElement.prototype.blur = function (this: HTMLInputElement) {
-            // Only block blur if no explicit user action is happening
-            if (document.querySelector('[data-functional-selector*="answer"]')) {
-                return; // ignore blur during answer flow
-            }
-            return bhOrig.apply(this, arguments as any);
-        } as typeof HTMLInputElement.prototype.blur;
+        if (disablerOptions.focus) {
+            const bhOrig = HTMLInputElement.prototype.blur;
+            HTMLInputElement.prototype.blur = function (this: HTMLInputElement) {
+                // Only block blur if no explicit user action is happening
+                if (document.querySelector('[data-functional-selector*="answer"]')) {
+                    return; // ignore blur during answer flow
+                }
+                return bhOrig.apply(this, arguments as any);
+            } as typeof HTMLInputElement.prototype.blur;
+        }
     } catch (e) { /* ignore */ }
 
     console.log('[xdAnswers Disabler] Anti-detect active for kahoot.it (watermark + blur bypass)');

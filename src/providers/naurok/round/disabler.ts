@@ -5,11 +5,15 @@
 //
 // Round pages threaten to log blur/focus-leave events. Stop window/document
 // level listeners for those signals from ever registering.
+import { getDisablerOptions } from '../../../core/disabler/options';
+
 (function () {
     'use strict';
 
     if (location.hostname.indexOf('naurok') === -1) return;
     if ((location.pathname || '').indexOf('/round/') !== 0) return;
+
+    if (!getDisablerOptions().focus) return;
 
     try {
         const w = window as any;

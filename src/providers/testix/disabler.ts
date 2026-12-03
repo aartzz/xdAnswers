@@ -6,11 +6,15 @@
 // and shows rules/warning/fullscreen overlays. The global disabler already
 // spoofs focus, visibility and fullscreen; this module drops the remaining
 // reports and dismisses the Testix-specific gates.
+import { getDisablerOptions } from '../../core/disabler/options';
+
 (function() {
     'use strict';
 
     const host = location.hostname;
     if (host !== 'testix.com.ua' && !host.endsWith('.testix.com.ua')) return;
+
+    const disablerOptions = getDisablerOptions();
 
     const w = window as any;
     if (w.__xdAnswersTestixHooked) return;
@@ -22,25 +26,27 @@
     // the player update warnings/warned state, and rejecting produces an
     // unhandled rejection. A pending promise leaves the player state untouched.
     try {
-        const origFetch = window.fetch;
-        window.fetch = function(this: Window, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-            const url = typeof input === 'string'
-                ? input
-                : input instanceof URL
-                    ? input.href
-                    : input.url;
-            if (VIOLATION_RE.test(url)) {
-                return new Promise<Response>(() => {});
-            }
-            return origFetch.call(this, input, init);
-        } as typeof window.fetch;
+        if (disablerOptions.network) {
+            const origFetch = window.fetch;
+            window.fetch = function(this: Window, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+                const url = typeof input === 'string'
+                    ? input
+                    : input instanceof URL
+                        ? input.href
+                        : input.url;
+                if (VIOLATION_RE.test(url)) {
+                    return new Promise<Response>(() => {});
+                }
+                return origFetch.call(this, input, init);
+            } as typeof window.fetch;
+        }
     } catch (e) { /* ignore */ }
 
     // Testix currently uses fetch for violation reports, but keep beacon/XHR
     // silent as well in case another player build switches transport.
     try {
         const origBeacon = navigator.sendBeacon && navigator.sendBeacon.bind(navigator);
-        if (origBeacon) {
+        if (origBeacon && disablerOptions.network) {
             navigator.sendBeacon = function(url: string | URL, data?: BodyInit | null): boolean {
                 if (VIOLATION_RE.test(String(url))) return true;
                 return origBeacon(url, data);
@@ -58,7 +64,7 @@
             username?: string | null,
             password?: string | null
         ): void {
-            (this as any).__xdTestixViolation = VIOLATION_RE.test(String(url));
+            (this as any).__xdTestixViolation = disablerOptions.network && VIOLATION_RE.test(String(url));
             return origOpen.call(this, method, url, async ?? true, username ?? null, password ?? null);
         } as typeof XMLHttpRequest.prototype.open;
 
@@ -77,15 +83,17 @@
     // Hide the anti-cheat gates before Alpine paints them. The selector mirrors
     // the x-show expressions in the player markup.
     try {
-        const style = document.createElement('style');
-        style.setAttribute('data-xd-testix', 'true');
-        style.textContent = [
-            'div[x-show="showRules && ! blocked"],',
-            'div[x-show="needsFullscreen && ! blocked"],',
-            'div[x-show="warned && ! blocked"]',
-            '{display:none!important;visibility:hidden!important;pointer-events:none!important}'
-        ].join('');
-        (document.head || document.documentElement).appendChild(style);
+        if (disablerOptions.overlays) {
+            const style = document.createElement('style');
+            style.setAttribute('data-xd-testix', 'true');
+            style.textContent = [
+                'div[x-show="showRules && ! blocked"],',
+                'div[x-show="needsFullscreen && ! blocked"],',
+                'div[x-show="warned && ! blocked"]',
+                '{display:none!important;visibility:hidden!important;pointer-events:none!important}'
+            ].join('');
+            (document.head || document.documentElement).appendChild(style);
+        }
     } catch (e) { /* ignore */ }
 
     function playerData(): any {
@@ -128,8 +136,10 @@
         }
     }
 
-    setInterval(dismissGates, 500);
-    dismissGates();
+    if (disablerOptions.overlays) {
+        setInterval(dismissGates, 500);
+        dismissGates();
+    }
 
     console.log('[xdAnswers Disabler] Anti-detect active for Testix (focus/fullscreen spoofs, violation reports blocked, gates dismissed)');
 })();

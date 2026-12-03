@@ -44,6 +44,7 @@ export async function loadSettings() {
                 ...parsed,
                 providers: parsed.providers || [],
                 customization: { ...loaded.customization, ...(parsed.customization || {}) },
+                disablerOptions: { ...loaded.disablerOptions, ...(parsed.disablerOptions || {}) },
                 consensus: { ...loaded.consensus, ...(parsed.consensus || {}) }
             };
 
@@ -130,6 +131,12 @@ export async function autoSave(overrides) {
     settings.webSearchEnabled = el.webSearchToggle?.checked ?? settings.webSearchEnabled;
     settings.calculatorEnabled = el.calculatorToggle?.checked ?? (settings.calculatorEnabled !== false);
     settings.disablerEnabled = el.disablerToggle?.checked ?? settings.disablerEnabled;
+    if (!settings.disablerOptions) settings.disablerOptions = {};
+    if (el.disablerOptionToggles) {
+        for (const [key, toggle] of Object.entries(el.disablerOptionToggles)) {
+            if (toggle) settings.disablerOptions[key] = (toggle as HTMLInputElement).checked;
+        }
+    }
     settings.themeEngine = el.themeEngineSelect?.value || settings.themeEngine || 'material3';
     settings.consensus.enabled = el.consensusToggle?.checked ?? !!(settings.consensus && settings.consensus.enabled);
     settings.customization.glowEffect = el.glowEffectToggle.checked;
@@ -138,6 +145,9 @@ export async function autoSave(overrides) {
         for (const [k, v] of Object.entries(overrides)) {
             if (k.startsWith('customization.')) {
                 settings.customization[k.split('.')[1]] = v;
+            } else if (k.startsWith('disablerOptions.')) {
+                if (!settings.disablerOptions) settings.disablerOptions = {};
+                settings.disablerOptions[k.split('.')[1]] = v;
             } else {
                 settings[k] = v;
             }
