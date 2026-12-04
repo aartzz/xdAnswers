@@ -180,10 +180,10 @@ function detectType(stage: HTMLElement, q: BetaSessionQuestion | null): string {
     // A plain quiz also carries mode.kind="quiz"; only let the session payload
     // override the DOM for the special renderers it alone identifies.
     if (q && q.mode && q.mode.kind && q.mode.kind !== 'quiz') return q.mode.kind;
-    if (stage.querySelector('.tb-cw-board')) return 'crossword';
-    if (stage.querySelector('.tb-ws-board')) return 'wordsearch';
-    if (stage.querySelector('.tb-mu-board')) return 'matchup';
-    if (stage.querySelector('.tb-fm-board')) return 'findmatch';
+    if (stage.querySelector('.tb-cw-board, .tb-cw, .tb-clues')) return 'crossword';
+    if (stage.querySelector('.tb-ws, .tb-ws-cell')) return 'wordsearch';
+    if (stage.querySelector('.tb-mu-list, .tb-mu-board')) return 'matchup';
+    if (stage.querySelector('.tb-fm-grid, .tb-fm-board')) return 'findmatch';
     if (stage.querySelector('.tb-mode-hang')) return 'hangman';
     if (stage.querySelector('.tb-mode-anagram')) return 'anagram';
     if (stage.querySelector('.tb-order')) return 'order';
@@ -209,14 +209,14 @@ function aiQuestionType(type: string): string {
         case 'quiz':
         case 'show':
         case 'whack':
-        case 'findmatch':
-        case 'matchup': return 'quiz';
+        case 'findmatch': return 'quiz';
+        case 'matchup': return 'match_pairs';
         case 'short':
         case 'numeric':
         case 'hangman':
-        case 'crossword':
-        case 'wordsearch':
         case 'anagram': return 'short_text';
+        case 'crossword': return 'crossword';
+        case 'wordsearch': return 'fill_word';
         case 'fill': return 'fill_blank';
         case 'dropdown': return 'select_in_text';
         case 'order': return 'order_words';
@@ -228,15 +228,26 @@ function aiQuestionType(type: string): string {
 }
 
 function choicesText(stage: HTMLElement): { text: string; images: string[]; multi: boolean } {
-    if (stage.querySelector('.tb-fm-board')) {
-        const tiles = Array.from(stage.querySelectorAll<HTMLElement>('.tb-fm-tile:not(.is-gone)'));
-        const text = tiles.map((tile, i) => `${BETA_OPTION_LABELS[i] || i + 1}: ${normalize(tile.textContent)}`).join('\n');
+    if (stage.querySelector('.tb-fm-grid, .tb-fm-board')) {
+        const tiles = Array.from(stage.querySelectorAll<HTMLElement>(
+            '.tb-fm-grid .tb-fm-tile:not(.is-gone):not([disabled]), .tb-fm-tile:not(.is-gone):not([disabled])'
+        ));
+        const text = tiles.map((tile, i) => `${BETA_OPTION_LABELS[i] || i + 1}: ${optionText(tile)}`).join('\n');
         return { text, images: [], multi: false };
     }
-    if (stage.querySelector('.tb-mu-board')) {
-        const chips = Array.from(stage.querySelectorAll<HTMLElement>('.tb-mu-chip'));
-        const text = chips.map((chip, i) => `${BETA_OPTION_LABELS[i] || i + 1}: ${normalize(chip.textContent)}`).join('\n');
-        return { text, images: [], multi: false };
+    if (stage.querySelector('.tb-mu-list, .tb-mu-board')) {
+        const rows = Array.from(stage.querySelectorAll<HTMLElement>('.tb-mu-list .tb-mu-row, .tb-mu-row'));
+        const chips = Array.from(stage.querySelectorAll<HTMLElement>('.tb-mu-pool .tb-mu-chip, .tb-mu-chip'));
+        const rowText = rows.map((row, i) => {
+            const prompt = normalize(row.querySelector('.tb-mu-q')?.textContent || row.textContent);
+            return `${i + 1}. ${prompt}`;
+        }).filter(Boolean).join('\n');
+        const chipText = chips.map((chip, i) => `${BETA_OPTION_LABELS[i] || i + 1}: ${optionText(chip)}`).join('\n');
+        return {
+            text: (rowText ? 'Рядки:\n' + rowText + '\n\n' : '') + 'Варіанти:\n' + chipText,
+            images: [],
+            multi: false
+        };
     }
     const answers = Array.from(stage.querySelectorAll<HTMLElement>('.tb-answers .tb-answer, .tb-holes .tb-mole'))
         .filter(isVisible);
@@ -316,7 +327,12 @@ function wordModeText(stage: HTMLElement, hangman: boolean): string {
     const parts: string[] = [];
     if (hangman) {
         const lives = stage.querySelectorAll('.tb-life:not(.is-lost)').length;
+        const wordEl = stage.querySelector<HTMLElement>('.tb-word');
+        const styleLength = wordEl ? getComputedStyle(wordEl).getPropertyValue('--n').trim() : '';
+        const slotLength = stage.querySelectorAll('.tb-word-slot').length;
+        const length = styleLength || (slotLength ? String(slotLength) : '');
         parts.push(`Слово: ${word || '—'}`);
+        if (length) parts.push(`Довжина: ${length} літер`);
         if (lives) parts.push(`Залишилось спроб: ${lives}`);
     } else {
         const tiles = Array.from(stage.querySelectorAll('.tb-tiles .tb-tile'))
@@ -328,18 +344,43 @@ function wordModeText(stage: HTMLElement, hangman: boolean): string {
     return parts.join('\n');
 }
 
+function crosswordCluesText(stage: HTMLElement): string {
+    const rows: string[] = [];
+    stage.querySelectorAll('.tb-clues .tb-clues-col').forEach(column => {
+        const direction = /вертик/i.test(column.querySelector('h3')?.textContent || '') ? 'down' : 'across';
+        column.querySelectorAll<HTMLButtonElement>('button.tb-clue').forEach((clue, index) => {
+            const num = normalize(clue.querySelector('b')?.textContent || '').replace(/[^\d]/g, '') || String(index + 1);
+            const small = normalize(clue.querySelector('small')?.textContent || '');
+            const length = (small.match(/\((\d+)\)/) || small.match(/(\d+)\s*літер/i) || [])[1] || '';
+            const body = clue.querySelector('span') || clue;
+            const clone = body.cloneNode(true) as HTMLElement;
+            clone.querySelectorAll('small, b').forEach(node => node.remove());
+            const text = normalize(clone.textContent || '');
+            if (text) rows.push(`${num} (${direction}${length ? `, ${length} літер` : ''}): ${text}`);
+        });
+    });
+    return rows.join('\n');
+}
+
+function wordSearchText(stage: HTMLElement): string {
+    const rows = Array.from(stage.querySelectorAll<HTMLElement>('.tb-ws-clues .tb-ws-clue')).map((clue, index) => {
+        const num = normalize(clue.querySelector('.tb-ws-num')?.textContent || '').replace(/[^\d]/g, '') || String(index + 1);
+        const small = normalize(clue.querySelector('small')?.textContent || '');
+        const length = (small.match(/\((\d+)\)/) || small.match(/(\d+)\s*літер/i) || [])[1] || '';
+        const body = clue.querySelector('.tb-ws-text') || clue;
+        const clone = body.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll('small, b').forEach(node => node.remove());
+        const text = normalize(clone.textContent || '');
+        return text ? `${num}. ${text}${length ? ` (${length} літер)` : ''}` : '';
+    }).filter(Boolean);
+    if (rows.length) return rows.join('\n');
+    return readText(stage.querySelector('.tb-ws-clues, .tb-ws-text, .tb-board-hint, .tb-ws-word'));
+}
+
 function questionText(stage: HTMLElement, type: string, q: BetaSessionQuestion | null): string {
-    if (type === 'crossword') {
-        const clue = stage.querySelector('.tb-cw-clue-text b');
-        const hint = stage.querySelector('.tb-cw-clue-text small');
-        const str = [readText(clue), readText(hint)].filter(Boolean).join(' · ');
-        if (str) return str;
-    }
-    if (type === 'wordsearch') {
-        const hint = stage.querySelector('.tb-board-hint, .tb-ws-word');
-        const str = readText(hint);
-        if (str) return str;
-    }
+    if (type === 'crossword') return 'Кросворд';
+    if (type === 'wordsearch') return 'Філворд';
+    if (type === 'matchup') return 'Встанови відповідність між рядками та варіантами';
     if (type === 'fill' || type === 'dropdown') {
         const text = fillQuestionText(stage, type === 'dropdown');
         if (text) return text;
@@ -400,6 +441,10 @@ export function getBetaQuestionState(): NaurokBetaQuestionState | null {
         optionImages = categorize.images;
     } else if (type === 'tfgrid') {
         optionsText = trueFalseText(stage);
+    } else if (type === 'crossword') {
+        optionsText = crosswordCluesText(stage);
+    } else if (type === 'wordsearch') {
+        optionsText = wordSearchText(stage);
     } else if (type === 'hangman' || type === 'anagram') {
         optionsText = wordModeText(stage, type === 'hangman');
     } else if (type === 'short' || type === 'numeric') {

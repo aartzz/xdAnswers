@@ -143,7 +143,7 @@ function scheduleFeedbackClick(): void {
     }, 100);
 }
 
-function clickSubmit(): void {
+function clickSubmit(scheduleFeedback = true): void {
     const button = document.querySelector<HTMLButtonElement>(
         '.tb-submit-row button.tb-btn-white:not([disabled]), ' +
         'form.tb-type-answer button[type="submit"]:not([disabled]), ' +
@@ -152,7 +152,7 @@ function clickSubmit(): void {
     );
     if (!button) return;
     clickElement(button);
-    scheduleFeedbackClick();
+    if (scheduleFeedback) scheduleFeedbackClick();
 }
 
 function stageRoot(): HTMLElement | null {
@@ -331,9 +331,29 @@ async function applyHangman(answerText: string): Promise<void> {
         await wait(100);
         input = document.querySelector<HTMLInputElement>('.tb-mode-hang .tb-big-input');
     }
-    if (!input) return;
-    setNativeValue(input, word);
-    await wait(80);
+    if (input) {
+        setNativeValue(input, word);
+        await wait(80);
+        clickSubmit();
+        return;
+    }
+
+    // Letter-guessing renderer: click each unique letter in the on-screen keyboard.
+    const letters = Array.from(new Set(word.toUpperCase().replace(/[^\p{L}]/gu, '')));
+    const keys = Array.from(document.querySelectorAll<HTMLButtonElement>('.tb-mode-hang .tb-kb .tb-kb-key, .tb-kb .tb-kb-key'));
+    for (const letter of letters) {
+        const key = keys.find(button =>
+            !button.disabled
+            && !button.classList.contains('is-used')
+            && !button.classList.contains('is-hit')
+            && !button.classList.contains('is-miss')
+            && (button.textContent || '').trim().toUpperCase() === letter
+        );
+        if (!key) continue;
+        clickElement(key);
+        await wait(80);
+    }
+    await wait(120);
     clickSubmit();
 }
 
@@ -363,19 +383,164 @@ function applyShort(answerText: string): void {
     setTimeout(clickSubmit, 80);
 }
 
-async function applyCrossword(answerText: string, stage: HTMLElement): Promise<void> {
-    const word = firstAnswerLine(answerText).toUpperCase().replace(/[^\p{L}\d]/gu, '');
+function parseNumberedWords(answerText: string): Map<number, string> {
+    const words = new Map<number, string>();
+    for (const line of answerText.split(/[;\n]+/)) {
+        const match = normalize(line).match(/^(\d+)\s*[.):=\-\u2013\u2014]\s*(.+)$/);
+        if (!match) continue;
+        const word = cleanAnswer(match[2]).toUpperCase().replace(/[^\p{L}\d]/gu, '');
+        if (word) words.set(parseInt(match[1], 10), word);
+    }
+    if (!words.size) {
+        splitParts(answerText).forEach((part, index) => {
+            const word = part.toUpperCase().replace(/[^\p{L}\d]/gu, '');
+            if (word) words.set(index + 1, word);
+        });
+    }
+    return words;
+}
+
+async function typeCrosswordWord(word: string, stage: HTMLElement): Promise<void> {
     if (!word) return;
     const keys = Array.from(stage.querySelectorAll<HTMLButtonElement>('.tb-kb .tb-kb-key:not(.is-wide)'));
     for (const char of word) {
-        const keyBtn = keys.find(k => (k.textContent || '').trim().toUpperCase() === char);
-        if (keyBtn && !keyBtn.disabled) {
+        const keyBtn = keys.find(key => (key.textContent || '').trim().toUpperCase() === char && !key.disabled);
+        if (keyBtn) {
             clickElement(keyBtn);
-            await wait(45);
+        } else {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: char, bubbles: true, cancelable: true }));
         }
+        await wait(45);
     }
-    await wait(120);
-    clickSubmit();
+}
+
+async function applyCrossword(answerText: string, stage: HTMLElement): Promise<void> {
+    const words = parseNumberedWords(answerText);
+    if (!words.size) return;
+    const allClues = Array.from(stage.querySelectorAll<HTMLButtonElement>(
+        '.tb-clues .tb-clue, button.tb-clue'
+    ));
+    const clues = allClues.filter(clue => !clue.disabled
+        && !clue.classList.contains('is-ok')
+        && !clue.classList.contains('is-done')
+        && !clue.classList.contains('is-solved'));
+
+    if (!allClues.length) {
+        // Compatibility with the single-active-clue renderer.
+        await typeCrosswordWord(firstAnswerLine(answerText).toUpperCase().replace(/[^\p{L}\d]/gu, ''), stage);
+        await wait(120);
+        clickSubmit();
+        return;
+    }
+    if (!clues.length) return;
+
+    for (let index = 0; index < clues.length; index++) {
+        const clue = clues[index];
+        const num = parseInt(normalize(clue.querySelector('b')?.textContent || '').replace(/[^\d]/g, ''), 10);
+        const word = (Number.isFinite(num) ? words.get(num) : undefined)
+            || words.get(index + 1);
+        if (!word) continue;
+        clickElement(clue);
+        await wait(120);
+        await typeCrosswordWord(word, stage);
+        await wait(120);
+        clickSubmit(false);
+        await wait(450);
+    }
+    scheduleFeedbackClick();
+}
+
+async function applyWhack(answerText: string, stage: HTMLElement): Promise<void> {
+    for (let attempt = 0; attempt < 160; attempt++) {
+        if (stage.querySelector('.tb-feedback')) return;
+        const moles = Array.from(stage.querySelectorAll<HTMLElement>(
+            '.tb-mode-whack .tb-mole, .tb-holes .tb-mole, button.tb-mole'
+        )).filter(mole => !(mole as HTMLButtonElement).disabled && mole.getClientRects().length > 0);
+        if (moles.length) {
+            const matched = I.matchAnswerToOptions(answerText, moles);
+            if (matched.length) {
+                matched.forEach(mole => clickElement(mole));
+                await wait(140);
+                if (stage.querySelector('.tb-submit-row')) clickSubmit();
+                return;
+            }
+        }
+        await wait(50);
+    }
+}
+
+async function applyWordSearch(answerText: string, stage: HTMLElement): Promise<void> {
+    const board = stage.querySelector<HTMLElement>('.tb-ws');
+    const cells = Array.from(stage.querySelectorAll<HTMLElement>('.tb-ws-cell'));
+    if (!cells.length) return;
+    const columns = Math.max(1, parseInt(
+        board ? getComputedStyle(board).getPropertyValue('--cols').trim() : '',
+        10
+    ) || Math.round(Math.sqrt(cells.length)));
+    const letters = cells.map(cell => normalize(cell.textContent || '').toUpperCase().slice(0, 1));
+    const at = (x: number, y: number): number => y * columns + x;
+    const directions = [
+        [1, 0], [-1, 0], [0, 1], [0, -1],
+        [1, 1], [1, -1], [-1, 1], [-1, -1]
+    ];
+    const words = splitParts(answerText)
+        .map(part => part.toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''))
+        .filter(word => word.length > 1);
+
+    for (const word of words) {
+        let path: number[] | null = null;
+        for (let y = 0; y < Math.ceil(cells.length / columns) && !path; y++) {
+            for (let x = 0; x < columns && !path; x++) {
+                if (letters[at(x, y)] !== word[0]) continue;
+                for (const [dx, dy] of directions) {
+                    const candidate: number[] = [];
+                    for (let index = 0; index < word.length; index++) {
+                        const cx = x + dx * index;
+                        const cy = y + dy * index;
+                        if (cx < 0 || cx >= columns || cy < 0) break;
+                        const cellIndex = at(cx, cy);
+                        if (cellIndex >= letters.length || letters[cellIndex] !== word[index]) break;
+                        candidate.push(cellIndex);
+                    }
+                    if (candidate.length === word.length) {
+                        path = candidate;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!path) continue;
+        await selectWordSearchPath(path.map(index => cells[index]));
+    }
+}
+
+async function selectWordSearchPath(path: HTMLElement[]): Promise<void> {
+    if (path.length < 2) return;
+    const fire = (target: Element, type: string): void => {
+        const rect = target.getBoundingClientRect();
+        const init = {
+            bubbles: true,
+            cancelable: true,
+            clientX: rect.left + rect.width / 2,
+            clientY: rect.top + rect.height / 2,
+            button: 0,
+            buttons: type.endsWith('up') ? 0 : 1
+        };
+        try {
+            target.dispatchEvent(new PointerEvent(type, { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+        } catch (e) {
+            target.dispatchEvent(new MouseEvent(type.replace('pointer', 'mouse'), init));
+        }
+        target.dispatchEvent(new MouseEvent(type.replace('pointer', 'mouse'), init));
+    };
+    fire(path[0], 'pointerdown');
+    await wait(25);
+    for (let index = 1; index < path.length; index++) {
+        fire(path[index], 'pointermove');
+        await wait(25);
+    }
+    fire(path[path.length - 1], 'pointerup');
+    await wait(160);
 }
 
 async function applyFindMatch(answerText: string, stage: HTMLElement): Promise<void> {
@@ -391,14 +556,31 @@ async function applyFindMatch(answerText: string, stage: HTMLElement): Promise<v
 }
 
 async function applyMatchUp(answerText: string, stage: HTMLElement): Promise<void> {
-    const chips = Array.from(stage.querySelectorAll<HTMLElement>('.tb-mu-chip'));
-    const matchedChip = I.matchAnswerToOptions(answerText, chips);
-    if (matchedChip.length > 0) {
-        clickElement(matchedChip[0]);
+    const pairs = answerText.split(/[;\n]+/).map(line => {
+        const match = stripNumbering(line).match(/^(.*?)\s*(?:=|->|→|—|–)\s*(.*)$/);
+        return match ? { left: cleanAnswer(match[1]), right: cleanAnswer(match[2]) } : null;
+    }).filter((pair): pair is { left: string; right: string } => !!pair && !!pair.left && !!pair.right);
+
+    for (const pair of pairs) {
+        const rows = Array.from(stage.querySelectorAll<HTMLElement>(
+            '.tb-mu-list .tb-mu-row:not([disabled]), .tb-mu-row:not([disabled])'
+        )).filter(row => !row.classList.contains('is-saved') && !row.classList.contains('is-ok'));
+        const chips = Array.from(stage.querySelectorAll<HTMLElement>(
+            '.tb-mu-pool .tb-mu-chip:not([disabled]), .tb-mu-chip:not([disabled])'
+        )).filter(chip => !chip.classList.contains('is-picked'));
+        if (!rows.length || !chips.length) return;
+
+        const row = findMatch(rows, pair.left)
+            || (/^\d+$/.test(pair.left) ? rows[parseInt(pair.left, 10) - 1] : null);
+        const chip = findMatch(chips, pair.right);
+        if (!row || !chip) continue;
+        clickElement(chip);
         await wait(60);
-        const targetRow = stage.querySelector<HTMLElement>('.tb-mu-row:not([disabled])');
-        if (targetRow) clickElement(targetRow);
+        clickElement(row);
+        await wait(80);
     }
+    await wait(120);
+    clickSubmit();
 }
 
 export function applyBetaAnswer(answerText: string): void {
@@ -411,12 +593,16 @@ export function applyBetaAnswer(answerText: string): void {
 
     if (stage.querySelector('.tb-sky, .tb-maze')) {
         applyArcadeAnswer(answerText, stage);
-    } else if (stage.querySelector('.tb-cw-board')) {
+    } else if (stage.querySelector('.tb-cw-board, .tb-cw, .tb-clues')) {
         void applyCrossword(answerText, stage);
-    } else if (stage.querySelector('.tb-fm-board')) {
+    } else if (stage.querySelector('.tb-ws, .tb-ws-cell')) {
+        void applyWordSearch(answerText, stage);
+    } else if (stage.querySelector('.tb-fm-grid, .tb-fm-board')) {
         void applyFindMatch(answerText, stage);
-    } else if (stage.querySelector('.tb-mu-board')) {
+    } else if (stage.querySelector('.tb-mu-list, .tb-mu-board')) {
         void applyMatchUp(answerText, stage);
+    } else if (stage.querySelector('.tb-mode-whack')) {
+        void applyWhack(answerText, stage);
     } else if (stage.querySelector('.tb-mode-hang')) {
         void applyHangman(answerText);
     } else if (stage.querySelector('.tb-mode-anagram')) {
