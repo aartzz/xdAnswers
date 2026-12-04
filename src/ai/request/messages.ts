@@ -111,7 +111,9 @@
             } else {
                 userMsg += 'Це питання може мати КІЛЬКА правильних відповідей.\n\n';
             }
-        } else if (['short_text', 'paragraph', 'open_ended'].includes(questionData.questionType as string)) {
+        } else if (questionData.questionType === 'short_text') {
+            userMsg += 'Це коротка відповідь. Дай лише точне коротке значення без пояснень і зайвих слів.\n\n';
+        } else if (['paragraph', 'open_ended'].includes(questionData.questionType as string)) {
             userMsg += 'Це відкрите питання. Дай розгорнуту відповідь.\n\n';
         }
 

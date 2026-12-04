@@ -1,11 +1,19 @@
 // src/providers/moodle/dom/index.ts
-// Moodle DOM extraction entry: question text, type detection, options, matching pairs and images.
+// Moodle DOM extraction entry: question text, type detection, choices, inline
+// fields, matching rows and images. Publishes its API on
+// window.xdAnswers._internal.providerModules.moodle.dom for main.ts.
 import type { MoodleQuestionState } from './question';
 import { getText } from './text';
 import { readQuestion } from './question';
 import { loadImages } from './images';
 
-export type { MoodleQuestionState } from './question';
+export type {
+    MoodleQuestionState,
+    MoodleQuestionKind,
+    MoodleOption,
+    MoodleField,
+    MoodleMatchRow
+} from './question';
 
 export interface MoodleDomApi {
     getText(el: Element | null): string;

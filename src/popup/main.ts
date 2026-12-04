@@ -170,6 +170,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         /^justclass\.me$/,
         /^miyklas\.com\.ua$/,
         /^lcloud\.in\.ua$/,
+        /^(.*\.)?moodle\.org$/,
+        /(^|\.)moodle\./,
+        /^(.*\.)?arbook\.info$/,
         /^(.*\.)?naurok\.com\.ua$/,
         /^(.*\.)?naurok\.ua$/,
         /^quizlet\.com$/,
@@ -187,6 +190,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         /^student\.amplify\.com$/,
         /^learning\.amplify\.com$/,
         /^(.*\.)?smileandtask\.com$/,
+        /^(.*\.)?testix\.com\.ua$/,
         /^docs\.google\.com$/,
         /^forms\.office\.com$/,
     ];

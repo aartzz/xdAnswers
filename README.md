@@ -110,6 +110,8 @@ npx web-ext run -t chromium
 | Classtime | [classtime.com](https://classtime.com) | 🟡 | ✅ | ✅ | ✅ |
 | МійКлас | [miyklas.com.ua](https://miyklas.com.ua) | ❔️ | ✅ | ⚠️ | ✅ |
 | LCloud | [lcloud.in.ua](https://lcloud.in.ua) | ❔️ | ⚠️ | ⚠️ | ✅ |
+| Moodle | [moodle.org](https://moodle.org) | 🟡 | ✅ | ✅ | ✅ |
+| Arbook | [arbook.info](https://arbook.info) | 🟡 | ✅ | ✅ | ✅ |
 | Google Forms | [docs.google.com/forms](https://docs.google.com/forms) | 🟢 | ✅ | ➖ | ✅ |
 | Microsoft Forms | [forms.office.com](https://forms.office.com) | 🟡 | ✅ | ➖ | ✅ |
 | Quizlet | [quizlet.com](https://quizlet.com) | ❔️ | ⚠️ | ⚠️ | ✅ |
