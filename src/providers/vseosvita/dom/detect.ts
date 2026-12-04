@@ -118,6 +118,11 @@ export function detectQuestionData(root?: Element | null): VseosvitaQuestionData
 
     if (vseosvitaMeta) {
         questionType = premiumQuestionType(vseosvitaMeta.formatType);
+        // Crossword hints are numbered; the AI answer must be keyed by hint
+        // number so each word can be placed into its own grid run.
+        if (vseosvitaMeta.formatType === 'fill_word' && vseosvitaMeta.layout === 'crossword') {
+            questionType = 'crossword';
+        }
         isMultiQuiz = vseosvitaMeta.formatType === 'checkbox_grid'
             || (vseosvitaMeta.formatType === 'image_quiz' && !!vseosvitaMeta.isMulti);
         vseosvitaMeta.vrQuest = scope;

@@ -204,7 +204,9 @@ import type { VseosvitaApplyApi } from './autoanswer';
                 // Include premium format signature so question-change detection fires
                 // when the same wrapper hosts a different premium question.
                 premium: questionData.vseosvitaMeta
-                    ? questionData.vseosvitaMeta.formatType + ':' + (questionData.vseosvitaMeta.dataQuestType || '')
+                    ? questionData.vseosvitaMeta.formatType + ':'
+                        + (questionData.vseosvitaMeta.dataQuestType || '') + ':'
+                        + (questionData.vseosvitaMeta.layout || '')
                     : null
             });
 

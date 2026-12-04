@@ -1,6 +1,7 @@
 // src/providers/vseosvita/dom/index.ts
-// vseosvita DOM extraction entry: question text, answer options, premium question
-// formats (data-quest_type 3/5/6/7/8/10/12/13/18 plus Google Forms-style grids,
+// vseosvita DOM extraction entry: question text, answer options, all premium
+// question formats (runtime components for types 1-18, including fillword and
+// crossword grids, image hotspots/puzzles, plus Google Forms-style grids,
 // scales, dropdowns and date inputs) and images. Publishes its API on
 // window.xdAnswers._internal.providerModules.vseosvita.dom for apply.ts and main.ts.
 import { detectQuestionData, detectQuestionRoots } from './detect';

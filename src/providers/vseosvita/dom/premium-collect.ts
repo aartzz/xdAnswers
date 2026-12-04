@@ -402,7 +402,15 @@ export function collectImageArea(vrQuest: Element): VseosvitaMeta | null {
     const element = vrQuest.querySelector('.imageSearch_test')
         || vrQuest.querySelector('.n-class-visually-impaired-img.test-img-con');
     if (!element) return null;
-    return { formatType: 'image_area', element };
+    // The click handler sits on the SVG, not on the wrapper. Clicking the
+    // wrapper itself would not register a point.
+    const surface = element.querySelector('svg[viewBox], svg') || element;
+    return {
+        formatType: 'image_area',
+        element,
+        surface,
+        image: element.querySelector('svg image, img')
+    };
 }
 
 // ── Type 11: image puzzle ─────────────────────────────────────────
@@ -412,11 +420,110 @@ export function collectImagePuzzle(vrQuest: Element): VseosvitaMeta | null {
     return { formatType: 'image_puzzle', element };
 }
 
-// ── Type 14 / 15: fillword / crossword (detect only) ──────────────
+// ── Type 14 / 15: fillword / crossword ────────────────────────────
+function collectFillWordHints(vrQuest: Element): Array<{ num: string; text: string }> {
+    return Array.from(vrQuest.querySelectorAll('.hint-text-flow .hint-text-item'))
+        .map((item, index) => {
+            const num = normalize(item.querySelector('.numb-item')?.textContent).replace(/[^\d]/g, '')
+                || String(index + 1);
+            const text = normalize(item.querySelector('.text-con')?.textContent)
+                || normalize(item.textContent).replace(/^\s*\d+[.)]?\s*/, '');
+            return { num, text };
+        })
+        .filter(hint => hint.text);
+}
+
+function collectFillWordCells(table: Element): Array<{
+    x: number;
+    y: number;
+    char: string;
+    element: Element;
+    input: HTMLInputElement | null;
+}> {
+    return Array.from(table.querySelectorAll('.row > .ceil')).map(cell => ({
+        x: Number(cell.getAttribute('x')),
+        y: Number(cell.getAttribute('y')),
+        char: normalize(cell.querySelector('.cell-content')?.textContent),
+        element: cell,
+        input: cell.querySelector('input[x][y]') as HTMLInputElement | null
+    })).filter(cell => Number.isFinite(cell.x) && Number.isFinite(cell.y));
+}
+
+// Crossword inputs mark their cells with x/y. A start cell also carries a
+// dir-1 (across) or dir-3 (down) span holding the hint number.
+function collectCrosswordEntries(table: Element): Array<{
+    num: string;
+    dir: number;
+    cells: Array<{ x: number; y: number }>;
+}> {
+    const inputs = new Map<string, HTMLInputElement>();
+    table.querySelectorAll('input[x][y]').forEach(input => {
+        const el = input as HTMLInputElement;
+        inputs.set(`${el.getAttribute('x')},${el.getAttribute('y')}`, el);
+    });
+
+    const entries: Array<{ num: string; dir: number; cells: Array<{ x: number; y: number }> }> = [];
+    const seen = new Set<string>();
+    const addRun = (x: number, y: number, dir: number, num: string): void => {
+        if (dir !== 1 && dir !== 3) return;
+        const key = `${x},${y},${dir}`;
+        if (seen.has(key)) return;
+        const dx = dir === 1 ? 1 : 0;
+        const dy = dir === 3 ? 1 : 0;
+        const cells: Array<{ x: number; y: number }> = [];
+        let cx = x;
+        let cy = y;
+        while (inputs.has(`${cx},${cy}`)) {
+            cells.push({ x: cx, y: cy });
+            cx += dx;
+            cy += dy;
+        }
+        if (cells.length < 2) return;
+        seen.add(key);
+        entries.push({ num, dir, cells });
+    };
+
+    inputs.forEach(input => {
+        const cell = input.closest('.ceil');
+        if (!cell) return;
+        const x = Number(cell.getAttribute('x'));
+        const y = Number(cell.getAttribute('y'));
+        const dirs = Array.from(cell.querySelectorAll('span[class*="dir-"]'));
+        dirs.forEach(span => {
+            const match = /(?:^|\s)dir-(\d+)(?:\s|$)/.exec(span.getAttribute('class') || '');
+            if (!match) return;
+            addRun(x, y, Number(match[1]), normalize(span.textContent).replace(/[^\d]/g, ''));
+        });
+    });
+
+    // Fallback for a bundle that stops emitting the direction spans: every
+    // contiguous run of input cells is a word.
+    if (entries.length === 0) {
+        inputs.forEach(input => {
+            const x = Number(input.getAttribute('x'));
+            const y = Number(input.getAttribute('y'));
+            if (!inputs.has(`${x - 1},${y}`)) addRun(x, y, 1, '');
+            if (!inputs.has(`${x},${y - 1}`)) addRun(x, y, 3, '');
+        });
+    }
+    return entries;
+}
+
 export function collectFillWord(vrQuest: Element): VseosvitaMeta | null {
     const table = vrQuest.querySelector('.fillWord_table');
     if (!table) return null;
-    const words = Array.from(vrQuest.querySelectorAll('.hint-text-flow .hint-text-item, .word-queue-test_question_sentence-item'))
+    const layout = table.classList.contains('crossword-1') ? 'crossword' : 'fillword';
+    const hints = collectFillWordHints(vrQuest);
+    const wordBank = Array.from(vrQuest.querySelectorAll('.fillword-found__word'))
         .map(el => normalize(el.textContent)).filter(Boolean);
-    return { formatType: 'fill_word', element: table, words };
+    return {
+        formatType: 'fill_word',
+        layout,
+        element: table,
+        hints,
+        words: hints.map(hint => hint.text),
+        wordBank,
+        cells: collectFillWordCells(table),
+        entries: layout === 'crossword' ? collectCrosswordEntries(table) : []
+    };
 }

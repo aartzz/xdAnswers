@@ -135,7 +135,26 @@ export function premiumOptionsText(meta: VseosvitaMeta | null): string | undefin
         return `Діапазон: від ${meta.min} до ${meta.max}, крок ${meta.step}${meta.unit ? ', одиниця: ' + meta.unit : ''}`;
     }
     if (meta.formatType === 'fill_word') {
-        return meta.words?.length ? 'Слова:\n' + meta.words.map((w: string) => `- ${w}`).join('\n') : undefined;
+        const hints: Array<{ num: string; text: string }> = meta.hints || [];
+        const entries: Array<{ num: string; cells: unknown[] }> = meta.entries || [];
+        if (meta.layout === 'crossword') {
+            const lengths = new Map(entries.map(entry => [String(entry.num), entry.cells.length]));
+            return hints.length
+                ? 'Запитання кросворда:\n' + hints.map(hint => {
+                    const length = lengths.get(String(hint.num));
+                    return `${hint.num}. ${hint.text}${length ? ` (${length} літер)` : ''}`;
+                }).join('\n')
+                : undefined;
+        }
+        const blocks: string[] = [];
+        if (hints.length) {
+            blocks.push('Підказки:\n' + hints.map(hint => `${hint.num}. ${hint.text}`).join('\n'));
+        }
+        const bank: string[] = meta.wordBank || [];
+        if (bank.length) {
+            blocks.push('Слова:\n' + bank.map((word: string) => `- ${word}`).join('\n'));
+        }
+        return blocks.length ? blocks.join('\n\n') : undefined;
     }
     if (meta.formatType === 'checkbox_grid') {
         return meta.rows.map((r: any) => `- ${r.label}:\n  ${r.checks.map((c: any) => `[ ] ${c.text}`).join('\n  ')}`).join('\n');
@@ -178,7 +197,7 @@ export function premiumQuestionType(formatType: string): string {
         case 'scale':            return 'scale';
         case 'dropdown':         return 'dropdown';
         case 'date_time':        return 'date_time';
-        case 'image_area':       return 'image_area';
+        case 'image_area':       return 'hotspot_multi';
         case 'image_puzzle':     return 'image_puzzle';
         default:                 return 'unknown';
     }

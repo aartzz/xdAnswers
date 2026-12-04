@@ -82,6 +82,26 @@ export interface VseosvitaApplyApi {
         return out;
     }
 
+    function parseWordList(answerText: string): string[] {
+        return answerText.split(/[;\n]+/).map(part => {
+            let value = normalize(part).replace(/^[\s"'«»„“”]+|[\s"'«»„“”]+$/g, '');
+            value = value.replace(/^(?:слова|слово|відповіді|відповідь|answer)\s*\d*\s*[:=.)-]\s*/i, '');
+            value = value.replace(/^\d+\s*[.):=\-\u2013\u2014]\s*/, '');
+            return value.replace(/\s+/g, '').replace(/[.,;:!?]+$/, '').trim();
+        }).filter(Boolean);
+    }
+
+    function parseNumberedWords(answerText: string): Map<string, string> {
+        const out = new Map<string, string>();
+        for (const part of answerText.split(/[;\n]+/)) {
+            const match = normalize(part).match(/^(\d+)\s*[.):=\-\u2013\u2014]\s*(.+)$/);
+            if (!match) continue;
+            const word = normalize(match[2]).replace(/^[\s"'«»„“”]+|[\s"'«»„“”]+$/g, '').replace(/\s+/g, '');
+            if (word) out.set(match[1], word);
+        }
+        return out;
+    }
+
     function matches(candidate: string, wanted: string): boolean {
         const a = normLower(candidate);
         const b = normLower(wanted);
@@ -159,6 +179,57 @@ export interface VseosvitaApplyApi {
         for (const part of answerText.split(/[;\n]/).map(s => s.trim()).filter(Boolean)) {
             const target = resolvePart(part);
             if (target) click(target.element);
+        }
+    }
+
+    // ── image search: click points on the image ─────────────────────
+    function parseHotspotPoints(answerText: string): Array<{ x: number; y: number }> {
+        const points: Array<{ x: number; y: number }> = [];
+        const sections = String(answerText || '').replace(/%/g, '')
+            .split(/\s*;\s*|\n+/)
+            .map(value => normalize(value))
+            .filter(Boolean);
+        for (const section of sections) {
+            const pair = section.match(/(-?\d{1,3}(?:[.,]\d+)?)\s*[,;]\s*(-?\d{1,3}(?:[.,]\d+)?)/);
+            if (pair) {
+                const x = Number(pair[1].replace(',', '.'));
+                const y = Number(pair[2].replace(',', '.'));
+                if (Number.isFinite(x) && Number.isFinite(y)) points.push({ x, y });
+                continue;
+            }
+            const xMatch = section.match(/x\s*[=:]\s*(-?\d{1,3}(?:[.,]\d+)?)/i);
+            const yMatch = section.match(/y\s*[=:]\s*(-?\d{1,3}(?:[.,]\d+)?)/i);
+            if (xMatch && yMatch) {
+                const x = Number(xMatch[1].replace(',', '.'));
+                const y = Number(yMatch[1].replace(',', '.'));
+                if (Number.isFinite(x) && Number.isFinite(y)) points.push({ x, y });
+            }
+        }
+        return points
+            .map(point => ({
+                x: Math.max(0, Math.min(100, point.x)),
+                y: Math.max(0, Math.min(100, point.y))
+            }))
+            .slice(0, 20);
+    }
+
+    function applyImageArea(meta: VseosvitaMeta, answerText: string): void {
+        const surface = (meta.surface || meta.element) as Element | null;
+        if (!surface) return;
+        const points = parseHotspotPoints(answerText);
+        for (const point of points) {
+            const rect = surface.getBoundingClientRect();
+            if (!rect.width || !rect.height) continue;
+            const clientX = rect.left + rect.width * point.x / 100;
+            const clientY = rect.top + rect.height * point.y / 100;
+            surface.dispatchEvent(new MouseEvent('click', {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                clientX,
+                clientY,
+                button: 0
+            }));
         }
     }
 
@@ -590,6 +661,189 @@ export interface VseosvitaApplyApi {
         }
     }
 
+    // ── fillword / crossword ───────────────────────────────────────
+    type FillWordCell = {
+        x: number;
+        y: number;
+        char: string;
+        element: Element;
+    };
+
+    type CrosswordEntry = {
+        num: string;
+        dir: number;
+        cells: Array<{ x: number; y: number }>;
+    };
+
+    function findFillWordPath(cells: FillWordCell[], word: string): FillWordCell[] | null {
+        const wanted = normalize(word).replace(/\s+/g, '').toUpperCase();
+        if (wanted.length < 2) return null;
+        const byCoord = new Map<string, FillWordCell>();
+        for (const cell of cells) {
+            if (normalize(cell.char)) byCoord.set(`${cell.x},${cell.y}`, cell);
+        }
+        const directions = [
+            [1, 0], [-1, 0], [0, 1], [0, -1],
+            [1, 1], [1, -1], [-1, 1], [-1, -1]
+        ];
+        let fallback: FillWordCell[] | null = null;
+        for (const start of byCoord.values()) {
+            for (const [dx, dy] of directions) {
+                const path: FillWordCell[] = [];
+                let x = start.x;
+                let y = start.y;
+                for (let index = 0; index < wanted.length; index++) {
+                    const cell = byCoord.get(`${x},${y}`);
+                    if (!cell || normalize(cell.char).toUpperCase() !== wanted[index]) break;
+                    path.push(cell);
+                    x += dx;
+                    y += dy;
+                }
+                if (path.length !== wanted.length) continue;
+                if (path.every(cell => cell.element.classList.contains('word'))) {
+                    fallback = fallback || path;
+                    continue;
+                }
+                return path;
+            }
+        }
+        return fallback;
+    }
+
+    async function selectFillWordPath(path: FillWordCell[]): Promise<void> {
+        if (path.length < 2) return;
+        const startRect = path[0].element.getBoundingClientRect();
+        dispatchMouse('mousedown', startRect.left + startRect.width / 2, startRect.top + startRect.height / 2, path[0].element);
+        await sleep(25);
+        for (let index = 1; index < path.length; index++) {
+            const rect = path[index].element.getBoundingClientRect();
+            path[index].element.dispatchEvent(new MouseEvent('mouseenter', {
+                bubbles: false,
+                cancelable: true,
+                view: window,
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2
+            }));
+            await sleep(25);
+        }
+        const endRect = path[path.length - 1].element.getBoundingClientRect();
+        dispatchMouse('mouseup', endRect.left + endRect.width / 2, endRect.top + endRect.height / 2, path[path.length - 1].element);
+        await sleep(160);
+    }
+
+    async function applyFillWord(meta: VseosvitaMeta, answerText: string): Promise<void> {
+        const cells = (meta.cells || []) as FillWordCell[];
+        if (!cells.length) return;
+        const words = parseWordList(answerText);
+        for (const word of words) {
+            const path = findFillWordPath(cells, word);
+            if (!path || path.every(cell => cell.element.classList.contains('word'))) continue;
+            await selectFillWordPath(path);
+        }
+    }
+
+    function placeCrosswordWord(
+        entry: CrosswordEntry,
+        word: string,
+        grid: Map<string, string>
+    ): string[] | null {
+        const changes: string[] = [];
+        for (let index = 0; index < entry.cells.length; index++) {
+            const cell = entry.cells[index];
+            const key = `${cell.x},${cell.y}`;
+            const char = word[index];
+            if (!char) {
+                for (const changed of changes) grid.delete(changed);
+                return null;
+            }
+            const existing = grid.get(key);
+            if (existing && existing !== char) {
+                for (const changed of changes) grid.delete(changed);
+                return null;
+            }
+            if (!existing) {
+                grid.set(key, char);
+                changes.push(key);
+            }
+        }
+        return changes;
+    }
+
+    function solveCrossword(
+        entries: CrosswordEntry[],
+        words: string[],
+        numbered: Map<string, string>
+    ): Map<number, string> | null {
+        const assignment = new Map<number, string>();
+        const used = new Set<number>();
+        const grid = new Map<string, string>();
+
+        for (const [num, rawWord] of numbered) {
+            const entryIndex = entries.findIndex((entry, index) => !assignment.has(index) && String(entry.num) === num);
+            if (entryIndex < 0) continue;
+            const entry = entries[entryIndex];
+            const word = normalize(rawWord).replace(/\s+/g, '');
+            const normalized = word.toUpperCase();
+            if (normalized.length !== entry.cells.length) continue;
+            const changes = placeCrosswordWord(entry, normalized, grid);
+            if (!changes) continue;
+            const wordIndex = words.findIndex((candidate, index) => !used.has(index) && candidate.toUpperCase() === normalized);
+            if (wordIndex >= 0) used.add(wordIndex);
+            assignment.set(entryIndex, word);
+        }
+
+        const remaining = entries
+            .map((entry, index) => index)
+            .filter(index => !assignment.has(index))
+            .sort((a, b) => {
+                const lengthA = entries[a].cells.length;
+                const lengthB = entries[b].cells.length;
+                const count = (length: number): number => words.reduce(
+                    (total, word, index) => total + (!used.has(index) && word.length === length ? 1 : 0),
+                    0
+                );
+                return count(lengthA) - count(lengthB);
+            });
+
+        const search = (position: number): boolean => {
+            if (position >= remaining.length) return true;
+            const entryIndex = remaining[position];
+            const entry = entries[entryIndex];
+            for (let wordIndex = 0; wordIndex < words.length; wordIndex++) {
+                const word = words[wordIndex];
+                if (used.has(wordIndex) || word.length !== entry.cells.length) continue;
+                const changes = placeCrosswordWord(entry, word.toUpperCase(), grid);
+                if (!changes) continue;
+                used.add(wordIndex);
+                assignment.set(entryIndex, word);
+                if (search(position + 1)) return true;
+                assignment.delete(entryIndex);
+                used.delete(wordIndex);
+                for (const changed of changes) grid.delete(changed);
+            }
+            return false;
+        };
+        search(0);
+        return assignment.size ? assignment : null;
+    }
+
+    function applyCrossword(meta: VseosvitaMeta, answerText: string): void {
+        const table = meta.element as Element | null;
+        const entries = (meta.entries || []) as CrosswordEntry[];
+        if (!table || !entries.length) return;
+        const words = parseWordList(answerText);
+        const assignment = solveCrossword(entries, words, parseNumberedWords(answerText));
+        if (!assignment) return;
+        for (const [entryIndex, word] of assignment) {
+            const entry = entries[entryIndex];
+            for (let index = 0; index < entry.cells.length; index++) {
+                const cell = entry.cells[index];
+                const input = table.querySelector(`input[x="${cell.x}"][y="${cell.y}"]`) as HTMLInputElement | null;
+                if (input) setNativeValue(input, word[index] || '');
+            }
+        }
+    }
+
     // ── range slider ───────────────────────────────────────────────
     function applyRange(meta: VseosvitaMeta, answerText: string): void {
         const numberMatch = answerText.replace(',', '.').match(/-?\d+(?:\.\d+)?/);
@@ -624,11 +878,17 @@ export interface VseosvitaApplyApi {
         dot?.focus();
     }
 
-    // ── unsupported interactive formats ────────────────────────────
-    function applyFillWordNoop(): void {
-        // Fillword/crossword requires cell-level or selection interaction that
-        // cannot be reconstructed reliably from an answer string. Keep the
-        // default auto-selector from clicking random cells.
+    // ── image puzzle ───────────────────────────────────────────────
+    function applyImagePuzzle(): void {
+        // The jigsaw has no textual answer. The page-world disabler owns the
+        // Vue/jigsaw instance; ask it to merge the pieces there.
+        try {
+            window.postMessage({
+                source: 'xd-answers',
+                provider: 'vseosvita',
+                type: 'solve-image-puzzle'
+            }, '*');
+        } catch (e) { /* page bridge unavailable */ }
     }
 
     // Central applier dispatcher used as window.xdAnswers._customAutoAnswer.
@@ -654,9 +914,12 @@ export interface VseosvitaApplyApi {
                             break;
                         case 'range':            applyRange(meta, answerText); break;
                         case 'date_time':        applyDateTime(meta, answerText); break;
-                        case 'image_area':
-                        case 'image_puzzle':
-                        case 'fill_word':        applyFillWordNoop(); break;
+                        case 'image_area':       applyImageArea(meta, answerText); break;
+                        case 'image_puzzle':     applyImagePuzzle(); break;
+                        case 'fill_word':
+                            if (meta.layout === 'crossword') applyCrossword(meta, answerText);
+                            else await applyFillWord(meta, answerText);
+                            break;
                     }
                 } catch (e) {
                     console.warn('[xdAnswers/vseosvita] customApplier error:', e);

@@ -48,7 +48,13 @@
         } else if (questionData.questionType === 'date_time') {
             userMsg += 'Це завдання з датою та/або часом. У полі answer вкажи дату у форматі DD.MM.YYYY та час у форматі HH:MM, якщо час потрібен.\n\n';
         } else if (questionData.questionType === 'fill_word') {
-            userMsg += 'Це завдання-філворд або кросворд. У полі answer вкажи потрібні слова через крапку з комою.\n\n';
+            userMsg += 'Це завдання-філворд. У полі answer вкажи потрібні слова через крапку з комою.\n\n';
+        } else if (questionData.questionType === 'crossword') {
+            userMsg += 'Це кросворд. Для КОЖНОГО запитання з номерами дай одне слово. '
+                + 'У полі answer вкажи відповіді у форматі: 1=слово; 2=слово; 3=слово. '
+                + 'Номер має відповідати номеру запитання, а слово — містити стільки літер, скільки клітинок у відповідному рядку.\n\n';
+        } else if (questionData.questionType === 'image_puzzle') {
+            userMsg += 'Це інтерактивний пазл. Текстова відповідь не потрібна; у полі answer напиши "пазл".\n\n';
         } else if (questionData.questionType === 'fill_blank') {
             userMsg += 'У питанні є пропуски з ключами A0, A1, A2 тощо (див. текст питання). '
                 + 'У полі answer перерахуй заповнення для кожного ключа у форматі: A0=значення1; A1=значення2; A2=значення3. '
@@ -120,7 +126,7 @@
             const specialAnswerTypes = new Set([
                 'true_false', 'grid', 'match_pairs', 'true_false_multi',
                 'fill_blank', 'select_in_text', 'inline_fill', 'order_words', 'ordering',
-                'categorization', 'text_input_multi', 'range', 'fill_word'
+                'categorization', 'text_input_multi', 'range', 'fill_word', 'crossword'
             ]);
             if (!specialAnswerTypes.has(questionData.questionType || '')) {
                 userMsg += '\n\nНагадування: твоя відповідь — ОДИН ІЗ ВАРІАНТІВ зі списку. Формат: answer: <скопіюй точний текст>';
