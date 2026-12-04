@@ -1,7 +1,7 @@
 // src/providers/wayground/main.ts
 // Wayground provider entry: polls questions, handles fill-in-the-blank and MCQ.
 import type { WaygroundDomApi } from './dom';
-import { applyWaygroundAnswer } from './autoanswer';
+import { applyWaygroundAnswer, applyWaygroundChoice } from './autoanswer';
 
 (function() {
     'use strict';
@@ -80,7 +80,8 @@ import { applyWaygroundAnswer } from './autoanswer';
                     text: state.text,
                     optionsText: state.options.length > 0 ? state.options.join('\n') : undefined,
                     base64Images: images,
-                    questionType: state.questionType
+                    questionType: state.questionType,
+                    isMulti: state.isMulti || undefined
                 });
 
                 if (state.questionType === 'text' && state.inputElement) {
@@ -89,6 +90,13 @@ import { applyWaygroundAnswer } from './autoanswer';
                             applyWaygroundAnswer(state.inputElement, answerText);
                         }
                         window.xdAnswers._customAutoAnswer = null;
+                    };
+                } else if (state.options.length > 0) {
+                    const expectedText = state.text;
+                    window.xdAnswers._customAutoAnswer = function(answerText) {
+                        const current = domApi.readQuestion();
+                        if (!current || current.text !== expectedText || !current.optionElements.length) return;
+                        applyWaygroundChoice(current, answerText);
                     };
                 } else {
                     window.xdAnswers._customAutoAnswer = null;

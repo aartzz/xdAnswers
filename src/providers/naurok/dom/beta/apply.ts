@@ -378,11 +378,15 @@ async function applyCrossword(answerText: string, stage: HTMLElement): Promise<v
     clickSubmit();
 }
 
-function applyFindMatch(answerText: string, stage: HTMLElement): void {
-    const tiles = Array.from(stage.querySelectorAll<HTMLElement>('.tb-fm-tile:not(.is-gone)'));
-    const matched = I.matchAnswerToOptions(answerText, tiles);
-    if (matched.length > 0) {
-        clickElement(matched[0]);
+async function applyFindMatch(answerText: string, stage: HTMLElement): Promise<void> {
+    const parts = splitParts(answerText);
+    for (const part of parts) {
+        const tiles = Array.from(stage.querySelectorAll<HTMLElement>('.tb-fm-tile:not(.is-gone)'));
+        if (!tiles.length) return;
+        const tile = findMatch(tiles, part);
+        if (!tile) continue;
+        clickElement(tile);
+        await wait(120);
     }
 }
 
@@ -410,7 +414,7 @@ export function applyBetaAnswer(answerText: string): void {
     } else if (stage.querySelector('.tb-cw-board')) {
         void applyCrossword(answerText, stage);
     } else if (stage.querySelector('.tb-fm-board')) {
-        applyFindMatch(answerText, stage);
+        void applyFindMatch(answerText, stage);
     } else if (stage.querySelector('.tb-mu-board')) {
         void applyMatchUp(answerText, stage);
     } else if (stage.querySelector('.tb-mode-hang')) {

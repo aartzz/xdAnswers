@@ -4,7 +4,7 @@ import type { WaygroundQuestionState } from './question';
 import { readQuestion } from './question';
 import { loadImages } from './images';
 
-export type { WaygroundQuestionState } from './question';
+export type { WaygroundQuestionState, WaygroundOption } from './question';
 
 export interface WaygroundDomApi {
     readQuestion(): WaygroundQuestionState | null;
