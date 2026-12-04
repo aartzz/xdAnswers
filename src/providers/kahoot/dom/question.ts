@@ -47,6 +47,9 @@ export function readQuestion(): KahootQuestionState | null {
     }
 
     const options = Array.from(optionEls).map(el => extractElementTextWithMath(el)).filter(Boolean);
+    // Mark answer buttons so the shared option matcher can find them. Kahoot
+    // does not use radio/checkbox inputs for its choice cards.
+    optionEls.forEach(el => el.setAttribute('data-xd-option', 'true'));
 
     // Check for images in the question
     const questionContainer = questionEl.closest('[data-testid="question-screen"], [class*="question"], div');
@@ -67,7 +70,10 @@ export function readQuestion(): KahootQuestionState | null {
     }
 
     const hasNumberInput = !!document.querySelector('.numb-item, input[type="number"], input[data-testid="pin-input"]');
-    const isMulti = !!document.querySelector('[data-functional-selector*="multi-select"], [data-testid*="multi-select"], button[role="checkbox"]');
+    const isMulti = !!document.querySelector(
+        '[data-functional-selector="multi-select-submit-button"], ' +
+        '[data-functional-selector*="multi-select"], [data-testid*="multi-select"], button[role="checkbox"]'
+    );
 
     return {
         text,

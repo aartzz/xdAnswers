@@ -1,7 +1,7 @@
 // src/providers/kahoot/main.ts
 // Kahoot provider entry: polling, character-by-character numeric/text input, one-click mode.
 import type { KahootDomApi, KahootQuestionState } from './dom';
-import { applyKahootAnswer } from './autoanswer';
+import { applyKahootAnswer, applyKahootMultiAnswer } from './autoanswer';
 
 (function() {
     'use strict';
@@ -63,7 +63,8 @@ import { applyKahootAnswer } from './autoanswer';
                 text: state.text,
                 optionsText: state.options.length > 0 ? state.options.join('\n') : undefined,
                 base64Images: images,
-                questionType: state.questionType
+                questionType: state.questionType === 'text' ? 'short_text' : state.questionType,
+                isMulti: state.isMulti || undefined
             };
         }
 
@@ -96,6 +97,16 @@ import { applyKahootAnswer } from './autoanswer';
                             return;
                         }
                         applyKahootAnswer(input, answerText);
+                    };
+                } else if (state.isMulti && state.options.length > 0) {
+                    // Kahoot multiquiz uses role=checkbox buttons plus a separate
+                    // submit button; the generic clicker does not press submit.
+                    const expectedText = state.text;
+                    window.xdAnswers._answerContainer = kahootContainer;
+                    window.xdAnswers._customAutoAnswer = function(answerText) {
+                        const current = domApi.readQuestion();
+                        if (!current || current.text !== expectedText || !current.isMulti) return;
+                        applyKahootMultiAnswer(current, answerText);
                     };
                 } else {
                     // MCQ question — clear any previous custom applier
