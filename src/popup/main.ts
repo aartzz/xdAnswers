@@ -172,6 +172,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         /^lcloud\.in\.ua$/,
         /^(.*\.)?moodle\.org$/,
         /(^|\.)moodle\./,
+        /^(.*\.)?optima-osvita\.org$/,
         /^(.*\.)?arbook\.info$/,
         /^(.*\.)?naurok\.com\.ua$/,
         /^(.*\.)?naurok\.ua$/,

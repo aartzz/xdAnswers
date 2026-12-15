@@ -111,6 +111,7 @@ npx web-ext run -t chromium
 | МійКлас | [miyklas.com.ua](https://miyklas.com.ua) | ❔️ | ✅ | ⚠️ | ✅ |
 | LCloud | [lcloud.in.ua](https://lcloud.in.ua) | ❔️ | ⚠️ | ⚠️ | ✅ |
 | Moodle | [moodle.org](https://moodle.org) | 🟡 | ✅ | ✅ | ✅ |
+| Optima Osvita | [optima-osvita.org](https://optima-osvita.org) | ❔️ | ✅ | ✅ | ✅ |
 | Arbook | [arbook.info](https://arbook.info) | 🟡 | ✅ | ✅ | ✅ |
 | Google Forms | [docs.google.com/forms](https://docs.google.com/forms) | 🟢 | ✅ | ➖ | ✅ |
 | Microsoft Forms | [forms.office.com](https://forms.office.com) | 🟡 | ✅ | ➖ | ✅ |
