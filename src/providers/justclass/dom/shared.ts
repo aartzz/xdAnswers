@@ -8,10 +8,24 @@ export const OPTION_WAIT_MS = 1000;
 const TRAINING_ROOT_SELECTOR = 'justkids-training-preview, .preview-content, justkids-lesson-training-page';
 const WIDGET_SELECTOR = [
     'justkids-select',
+    'justkids-select-dynamic',
     'justkids-input',
+    'justkids-input-dynamic',
     'justkids-dnd-text-answer-drop',
+    'justkids-dnd-text-answer-drop-dynamic',
     'justkids-image-set-dnd-answer-drop',
-    'justkids-dnd-image-answer-drop'
+    'justkids-image-set-dnd-answer-drop-dynamic',
+    'justkids-dnd-image-answer-drop',
+    'justkids-dnd-image-answer-drop-dynamic'
+].join(', ');
+
+const DND_WIDGET_SELECTOR = [
+    'justkids-dnd-text-answer-drop',
+    'justkids-dnd-text-answer-drop-dynamic',
+    'justkids-image-set-dnd-answer-drop',
+    'justkids-image-set-dnd-answer-drop-dynamic',
+    'justkids-dnd-image-answer-drop',
+    'justkids-dnd-image-answer-drop-dynamic'
 ].join(', ');
 
 export function norm(s: unknown): string {
@@ -73,20 +87,27 @@ export function getQuestionNumber(): number {
 export function getWidgets(): Element[] {
     const root = getTrainingRoot();
     if (!root) return [];
-    return Array.from(root.querySelectorAll(WIDGET_SELECTOR)).filter(isVisible);
+    const widgets = Array.from(root.querySelectorAll(WIDGET_SELECTOR)).filter(isVisible);
+    return outermostWidgets(widgets);
+}
+
+export function isDndWidget(widget: Element): boolean {
+    return widget.matches(DND_WIDGET_SELECTOR);
 }
 
 export function getWidgetType(widget: Element): 'select' | 'dnd' | 'input' | 'unscramble' | 'choice' {
-    if (widget.matches('justkids-select') || widget.querySelector('mat-select')) return 'select';
-    if (widget.matches('justkids-input') || widget.querySelector('input')) return 'input';
-    if (widget.matches('justkids-dnd-text-answer-drop, justkids-image-set-dnd-answer-drop, justkids-dnd-image-answer-drop')
+    if (widget.matches('justkids-select, justkids-select-dynamic') || widget.querySelector('mat-select')) return 'select';
+    if (widget.matches('justkids-input, justkids-input-dynamic') || widget.querySelector('input, textarea')) return 'input';
+    if (isDndWidget(widget)
         || widget.closest('justkids-text-dnd, justkids-image-set-dnd, justkids-dnd-image')) return 'dnd';
     if (widget.closest('justkids-image-set-input, justkids-image-set-select, justkids-image-set-dnd')) return 'unscramble';
     return 'choice';
 }
 
 export function getSelect(widget: Element | null): Element | null {
-    return widget ? widget.querySelector('mat-select') : null;
+    if (!widget) return null;
+    if (widget.matches('mat-select')) return widget;
+    return widget.querySelector('mat-select');
 }
 
 export function getQuestionKey(widgets: Element[]): string {
@@ -102,12 +123,18 @@ export function sameWidgets(a: Element[], b: Element[]): boolean {
     return true;
 }
 
+// Keep only the outermost matching widget when an old dynamic wrapper contains
+// the newer non-dynamic component (or vice versa).
+export function outermostWidgets(widgets: Element[]): Element[] {
+    return widgets.filter(widget => !widgets.some(other => other !== widget && other.contains(widget)));
+}
+
 export function rowLabel(widget: Element): string {
     let node: Element | null = widget;
     for (let depth = 0; depth < 3 && node; depth++) {
         let prev = node.previousElementSibling;
         while (prev && !norm(prev.textContent)) prev = prev.previousElementSibling;
-        if (prev && !prev.querySelector('justkids-select, justkids-input, justkids-dnd-text-answer-drop, mat-select, .select-wrapper, .input__wrapper')) {
+        if (prev && !prev.querySelector('justkids-select, justkids-select-dynamic, justkids-input, justkids-input-dynamic, justkids-dnd-text-answer-drop, justkids-dnd-text-answer-drop-dynamic, justkids-image-set-dnd-answer-drop, justkids-image-set-dnd-answer-drop-dynamic, justkids-dnd-image-answer-drop, justkids-dnd-image-answer-drop-dynamic, mat-select, .select-wrapper, .input__wrapper')) {
             const text = norm(prev.textContent);
             if (text && text.length <= 180) return text;
         }

@@ -87,6 +87,17 @@ function dndDragElements(widget: Element): Element[] {
     ].join(', ')));
 }
 
+function isDndDrop(widget: Element): boolean {
+    return widget.matches([
+        'justkids-dnd-text-answer-drop',
+        'justkids-dnd-text-answer-drop-dynamic',
+        'justkids-image-set-dnd-answer-drop',
+        'justkids-image-set-dnd-answer-drop-dynamic',
+        'justkids-dnd-image-answer-drop',
+        'justkids-dnd-image-answer-drop-dynamic'
+    ].join(', '));
+}
+
 function dndDropTarget(widget: Element): HTMLElement {
     return (widget.querySelector('.answer__empty') || widget) as HTMLElement;
 }
@@ -126,7 +137,7 @@ export function isAlreadyCorrect(widget: Element, entry: JustclassEntry | null):
         return !!value && entry.correctValues.some(correct => lower(correct) === value);
     }
 
-    if (widget.matches('justkids-dnd-text-answer-drop, justkids-image-set-dnd-answer-drop, justkids-dnd-image-answer-drop')) {
+    if (isDndDrop(widget)) {
         const answer = lower(dndAnswerText(widget));
         return !!answer && entry.correctValues.some(value => lower(value) === answer);
     }
@@ -253,7 +264,7 @@ async function selectInput(widget: Element, entry: JustclassEntry): Promise<bool
 export async function selectWidget(widget: Element, entry: JustclassEntry): Promise<boolean> {
     if (isAlreadyCorrect(widget, entry)) return true;
 
-    if (widget.matches('justkids-dnd-text-answer-drop, justkids-image-set-dnd-answer-drop, justkids-dnd-image-answer-drop')) {
+    if (isDndDrop(widget)) {
         return selectDnd(widget, entry);
     }
 
@@ -261,8 +272,9 @@ export async function selectWidget(widget: Element, entry: JustclassEntry): Prom
     if (!select || isDisabled(select)) {
         if (inputElement(widget)) return selectInput(widget, entry);
 
-        if (widget.matches('.answer__content') || widget.closest('.answer__content')) {
-            const target = (widget.matches('.answer__content') ? widget : widget.closest('.answer__content')) as HTMLElement;
+        if (widget.matches('justkids-select, justkids-select-dynamic') || widget.matches('.answer__content') || widget.closest('.answer__content')) {
+            const target = (widget.matches('.answer__content') ? widget : widget.closest('.answer__content')) as HTMLElement
+                || widget as HTMLElement;
             target.click();
             target.style.setProperty('outline', '2px solid #22c55e', 'important');
             return true;

@@ -1,6 +1,6 @@
 // src/providers/justclass/dom/question.ts
 // JustClass question extraction: stem, images and widget option text.
-import { PANEL_WAIT_MS, OPTION_WAIT_MS, getSelect, norm } from './shared';
+import { PANEL_WAIT_MS, OPTION_WAIT_MS, getSelect, isDndWidget, norm } from './shared';
 import { closePanels, getVisiblePanel, isDisabled, optionText, panelForSelect, waitFor } from './select';
 
 // ---------------------------------------------------------------------
@@ -16,6 +16,7 @@ export function questionRoot(widgets: Element[]): Element | null {
         || widgets[0].closest('justkids-image-set-select')
         || widgets[0].closest('justkids-image-set-dnd')
         || widgets[0].closest('justkids-dnd-image')
+        || widgets[0].closest('justkids-select-dynamic, justkids-input-dynamic')
         || widgets[0].closest('justkids-training-preview')
         || widgets[0].closest('.preview-content')
         || widgets[0].parentElement;
@@ -27,12 +28,20 @@ export function questionStem(widgets: Element[]): string {
     const clone = root.cloneNode(true) as Element;
     clone.querySelectorAll([
         'justkids-select',
+        'justkids-select-dynamic',
         'justkids-input',
+        'justkids-input-dynamic',
+        'mat-select',
         'justkids-dnd-text-answer-drop',
+        'justkids-dnd-text-answer-drop-dynamic',
         'justkids-image-set-input',
         'justkids-image-set-select',
         'justkids-image-set-dnd',
+        'justkids-image-set-dnd-answer-drop',
+        'justkids-image-set-dnd-answer-drop-dynamic',
         'justkids-dnd-image',
+        'justkids-dnd-image-answer-drop',
+        'justkids-dnd-image-answer-drop-dynamic',
         '.answer__content'
     ].join(', ')).forEach(el => el.remove());
 
@@ -70,17 +79,29 @@ function dndDragItems(widget: Element): string[] {
         'justkids-image-set-dnd-answer-drag',
         'justkids-dnd-image-answer-drag'
     ].join(', '));
-    return Array.from(items).map(item => norm(item.textContent)).filter(Boolean);
+    const texts: string[] = [];
+    const seen = new Set<string>();
+    Array.from(items).forEach(item => {
+        let text = norm(item.textContent);
+        if (!text && item.querySelector('img')) {
+            const img = item.querySelector('img');
+            text = norm(img?.getAttribute('alt') || img?.getAttribute('title')) || '[зображення]';
+        }
+        if (!text || seen.has(text)) return;
+        seen.add(text);
+        texts.push(text);
+    });
+    return texts;
 }
 
 export async function readWidgetOptions(widget: Element): Promise<string[]> {
     // 1. Drag and drop widget: choices live in the drag source row.
-    if (widget.matches('justkids-dnd-text-answer-drop, justkids-image-set-dnd-answer-drop, justkids-dnd-image-answer-drop')) {
+    if (isDndWidget(widget)) {
         return dndDragItems(widget);
     }
 
     // 2. Text input / image-set input: the answer is typed, not chosen.
-    if (widget.matches('justkids-input') || widget.querySelector('input')) {
+    if (widget.matches('justkids-input, justkids-input-dynamic') || widget.querySelector('input, textarea')) {
         return [];
     }
 

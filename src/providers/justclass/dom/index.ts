@@ -3,13 +3,14 @@
 import type { JustclassEntry } from '../api';
 import { applySelections, closePanels, isAlreadyCorrect, matchOption, selectWidget, selectedText } from './select';
 import { collectQuestionImages, questionRoot, questionStem, readWidgetOptions } from './question';
-import { getHash, getQuestionKey, getQuestionNumber, getSelect, getTrainingRoot, getWidgetType, getWidgets, isVisible, lower, norm, rowLabel, sameWidgets, sleep } from './shared';
+import { getHash, getQuestionKey, getQuestionNumber, getSelect, getTrainingRoot, getWidgetType, getWidgets, isDndWidget, isVisible, lower, norm, rowLabel, sameWidgets, sleep } from './shared';
 
 export interface JustclassDomApi {
     norm(value: unknown): string;
     lower(value: unknown): string;
     sleep(ms: number): Promise<void>;
     isVisible(el: Element | null): boolean;
+    isDndWidget(widget: Element): boolean;
     getHash(): string | null;
     getTrainingRoot(): Element | null;
     getWidgetType(widget: Element): 'select' | 'dnd' | 'input' | 'unscramble' | 'choice';
@@ -45,6 +46,7 @@ export interface JustclassDomApi {
         lower,
         sleep,
         isVisible,
+        isDndWidget,
         getHash,
         getTrainingRoot,
         getWidgetType,
