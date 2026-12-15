@@ -28,7 +28,7 @@ export function detectRuntimeFormat(questionRoot: Element): VseosvitaMeta | null
     const has = (selector: string): boolean => !!vrQuest.querySelector(selector);
 
     if (has('.question-sort-category_wrap')) return collectCategorization(vrQuest);
-    if (has('.question-match-quest_wrap')) return collectMatchQuest(vrQuest);
+    if (has('.question-match-quest_wrap, .question-match-quest_container')) return collectMatchQuest(vrQuest);
     if (has('.v-block-answers-cross-wrapper')) return collectCrossPairs(vrQuest);
     if (has('.true-false_test-wrap')) return collectTrueFalse(vrQuest);
     if (has('.fillWord_table')) return collectFillWord(vrQuest);
@@ -115,11 +115,13 @@ export function premiumOptionsText(meta: VseosvitaMeta | null): string | undefin
         return meta.inputs.map((i: any) => `- ${i.label}`).join('\n');
     }
     if (meta.formatType === 'fill_blank') {
-        return meta.blanks.map((b: any) => `- Пропуск ${b.key}`).join('\n');
+        return 'Пропуски у тексті (заповни по порядку):\n' + meta.blanks
+            .map((b: any, index: number) => `- [_____${b.position || index + 1}]`)
+            .join('\n');
     }
     if (meta.formatType === 'select_in_text') {
         return meta.blanks
-            .map((b: any) => `- ${b.key}: [${(b.options || []).join(' | ')}]`)
+            .map((b: any, index: number) => `- ${b.key} [_____${b.position || index + 1}]: [${(b.options || []).join(' | ')}]`)
             .join('\n');
     }
     if (meta.formatType === 'ordering_select') {

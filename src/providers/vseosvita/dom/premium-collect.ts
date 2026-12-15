@@ -25,12 +25,19 @@ function imageMarker(el: Element, index: number): string {
     return `[зображення ${index}]` + (alt ? ` (${alt})` : '');
 }
 
+function isVisibleElement(el: Element): boolean {
+    if (el.closest('[aria-hidden="true"]') || el.hasAttribute('hidden')) return false;
+    const style = window.getComputedStyle(el as HTMLElement);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    return (el as HTMLElement).offsetParent !== null || el.getClientRects().length > 0;
+}
+
 export function findVrQuest(questionRoot: Element | null): Element | null {
     if (!questionRoot) return null;
     const marked = questionRoot.closest?.('.vr-quest[data-quest_type]')
         || questionRoot.querySelector?.('.vr-quest[data-quest_type]');
     if (marked) return marked;
-    return questionRoot.closest?.('.v-test-go-bg, .v-test-question, .v-test-questions-block, .v-test-go-body')
+    return questionRoot.closest?.('.v-test-go-bg, .v-test-question, .v-test-questions-block, .v-test-questions-wrapper, .v-test-go-body')
         || questionRoot;
 }
 
@@ -133,17 +140,24 @@ export function collectFreeResponse(vrQuest: Element): VseosvitaMeta | null {
 
 // ── Type 6: fill-in-the-gap inline inputs ─────────────────────────
 export function collectFillBlanks(vrQuest: Element): VseosvitaMeta | null {
-    const spans = Array.from(vrQuest.querySelectorAll('span.vr-fill-the-gap[data-key], .vr-fill-the-gap[data-key]'))
-        .filter(span => !span.classList.contains('vr-fill-the-gap-select') && !span.querySelector('select'));
+    const spans = Array.from(vrQuest.querySelectorAll('span.vr-fill-the-gap, .vr-fill-the-gap'))
+        .filter(span => !span.classList.contains('vr-fill-the-gap-select') && !span.querySelector('select'))
+        .filter(span => isVisibleElement(span) || span.querySelector('input, textarea, [contenteditable="true"]'));
     if (spans.length === 0) return null;
-    const blanks = spans.map(span => {
-        const input = span.querySelector('input[data-key], input[type="text"]');
+    const blanks = spans.map((span, index) => {
+        const input = (span.matches('input, textarea, [contenteditable="true"]') ? span : span.querySelector(
+            'input[type="text"], input:not([type]), input[data-key], textarea, [contenteditable="true"]'
+        )) as HTMLInputElement | HTMLTextAreaElement | HTMLElement | null;
+        const key = span.getAttribute('data-key')
+            || input?.getAttribute('data-key')
+            || `A${index}`;
         return {
-            key: span.getAttribute('data-key') || input?.getAttribute('data-key') || '',
+            key,
+            position: index + 1,
             element: span,
             input
         };
-    }).filter(b => b.key);
+    });
     if (blanks.length === 0) return null;
     return { formatType: 'fill_blank', blanks };
 }
@@ -152,7 +166,8 @@ export function collectFillBlanks(vrQuest: Element): VseosvitaMeta | null {
 export function collectSelectInText(vrQuest: Element): VseosvitaMeta | null {
     const spans = Array.from(vrQuest.querySelectorAll('span.vr-fill-the-gap-select[data-key], .vr-fill-the-gap-select[data-key], span.vr-fill-the-gap-select, .vr-fill-the-gap-select'));
     if (spans.length === 0) return null;
-    const blanks = spans.map(span => {
+    const visibleSpans = spans.filter(span => isVisibleElement(span) || span.querySelector('select'));
+    const blanks = visibleSpans.map((span, index) => {
         const select = span.querySelector('select') as HTMLSelectElement | null;
         let options: string[] = [];
         if (select) {
@@ -173,12 +188,13 @@ export function collectSelectInText(vrQuest: Element): VseosvitaMeta | null {
             }
         }
         return {
-            key: span.getAttribute('data-key') || select?.getAttribute('data-key') || '',
+            key: span.getAttribute('data-key') || select?.getAttribute('data-key') || `A${index}`,
+            position: index + 1,
             options,
             element: span,
             select
         };
-    }).filter(b => b.key);
+    });
     if (blanks.length === 0) return null;
     return { formatType: 'select_in_text', blanks };
 }
@@ -326,35 +342,114 @@ export function collectCrossPairs(vrQuest: Element): VseosvitaMeta | null {
 
 // ── Type 17: MatchQuest drag cards ────────────────────────────────
 export function collectMatchQuest(vrQuest: Element): VseosvitaMeta | null {
-    const container = vrQuest.querySelector('.question-match-quest_container');
-    if (!container) return null;
-    const cards = Array.from(container.querySelectorAll(':scope > .card.match-quest_card'));
-    const left: Array<{ text: string; id: string; element: Element }> = [];
-    const right: Array<{ text: string; id: string; element: Element }> = [];
+    const wrap = vrQuest.querySelector('.question-match-quest_container, .question-match-quest_wrap');
+    if (!wrap) return null;
+    const container = wrap.matches('.question-match-quest_container')
+        ? wrap
+        : (wrap.querySelector('.question-match-quest_container') || wrap);
+
+    let cards = Array.from(container.querySelectorAll(':scope > .match-quest_card, :scope > .card.match-quest_card'));
+    if (cards.length === 0) {
+        cards = Array.from(container.querySelectorAll('.match-quest_card, .card.match-quest_card'));
+    }
+
+    const left: Array<{ text: string; id: string; element: Element; index: number }> = [];
+    const right: Array<{ text: string; id: string; element: Element; index: number }> = [];
     let titleIndex = 0;
     let descIndex = 0;
     let imageIndex = 0;
-    cards.forEach(card => {
-        if (card.closest('.match-quest_card-connected')) return;
-        const isTitle = card.classList.contains('title');
-        const isDesc = card.classList.contains('description');
-        if (!isTitle && !isDesc) return;
-        let text = firstText(card, '.matcher_item-content-box');
+    const classify = (card: Element): 'title' | 'description' | '' => {
+        const cls = String(card.className || '');
+        if (/\btitle\b/i.test(cls)) return 'title';
+        if (/\bdescription\b/i.test(cls)) return 'description';
+        const inner = card.querySelector('.title, .description');
+        if (inner) {
+            const innerCls = String(inner.className || '');
+            if (/\btitle\b/i.test(innerCls)) return 'title';
+            if (/\bdescription\b/i.test(innerCls)) return 'description';
+        }
+        return '';
+    };
+    const cardText = (card: Element): string => {
+        let text = firstText(card, '.matcher_item-content-box, .match-quest_card_text, .match-quest_title, .match-quest_description');
+        if (!text) text = normalize((card as HTMLElement).innerText || card.textContent);
         if (!text && card.querySelector('img')) {
             imageIndex++;
             text = imageMarker(card, imageIndex);
         }
+        return text;
+    };
+
+    cards.forEach(card => {
+        if (card.closest('.match-quest_card-connected')) return;
+        const kind = classify(card);
+        if (!kind) return;
+        const text = cardText(card);
         if (!text) return;
         let id = card.getAttribute('data-xd-vseosvita-match-id');
         if (!id) {
-            id = isTitle ? `title-${titleIndex}` : `desc-${descIndex}`;
+            id = kind === 'title' ? `title-${titleIndex}` : `desc-${descIndex}`;
             card.setAttribute('data-xd-vseosvita-match-id', id);
         }
-        if (isTitle) titleIndex++;
-        else descIndex++;
-        if (isTitle) left.push({ text, id, element: card });
-        else right.push({ text, id, element: card });
+        if (kind === 'title') {
+            titleIndex++;
+            left.push({ text, id, element: card, index: left.length + 1 });
+        } else {
+            descIndex++;
+            right.push({ text, id, element: card, index: right.length + 1 });
+        }
     });
+
+    // Fallbacks for the older separate left/right columns or card layouts
+    // without .title/.description classes.
+    if ((!left.length || !right.length) && cards.length >= 2) {
+        const withRects = cards.map(card => ({ card, rect: card.getBoundingClientRect() }));
+        const leftEdges = withRects.map(item => item.rect.left);
+        const minLeft = Math.min(...leftEdges);
+        const maxLeft = Math.max(...leftEdges);
+        if (maxLeft - minLeft > 40) {
+            const mid = (minLeft + maxLeft) / 2;
+            const leftCards = withRects.filter(item => item.rect.left <= mid).map(item => item.card);
+            const rightCards = withRects.filter(item => item.rect.left > mid).map(item => item.card);
+            if (!left.length) {
+                leftCards.forEach(card => {
+                    const text = cardText(card);
+                    if (!text) return;
+                    let id = card.getAttribute('data-xd-vseosvita-match-id') || `title-${titleIndex++}`;
+                    card.setAttribute('data-xd-vseosvita-match-id', id);
+                    left.push({ text, id, element: card, index: left.length + 1 });
+                });
+            }
+            if (!right.length) {
+                rightCards.forEach(card => {
+                    const text = cardText(card);
+                    if (!text) return;
+                    let id = card.getAttribute('data-xd-vseosvita-match-id') || `desc-${descIndex++}`;
+                    card.setAttribute('data-xd-vseosvita-match-id', id);
+                    right.push({ text, id, element: card, index: right.length + 1 });
+                });
+            }
+        }
+    }
+    if (!left.length || !right.length) {
+        const leftEls = Array.from(container.querySelectorAll('.match-quest_left .match-quest_item, .match-quest-left .match-quest-item, [class*="match_left"] [class*="match_item"]'));
+        const rightEls = Array.from(container.querySelectorAll('.match-quest_right .match-quest_item, .match-quest-right .match-quest-item, [class*="match_right"] [class*="match_item"]'));
+        if (!left.length) leftEls.forEach(el => {
+            const text = cardText(el);
+            if (!text) return;
+            let id = el.getAttribute('data-xd-vseosvita-match-id') || `title-${titleIndex++}`;
+            el.setAttribute('data-xd-vseosvita-match-id', id);
+            left.push({ text, id, element: el, index: left.length + 1 });
+        });
+        if (!right.length) rightEls.forEach(el => {
+            const text = cardText(el);
+            if (!text) return;
+            let id = el.getAttribute('data-xd-vseosvita-match-id') || `desc-${descIndex++}`;
+            el.setAttribute('data-xd-vseosvita-match-id', id);
+            right.push({ text, id, element: el, index: right.length + 1 });
+        });
+    }
+
     if (left.length < 1 || right.length < 1) return null;
     return {
         formatType: 'match_pairs',

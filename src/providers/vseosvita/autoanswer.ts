@@ -251,39 +251,91 @@ export interface VseosvitaApplyApi {
         });
     }
 
+    // ── positional/keyed answer helpers ──────────────────────────────
+    function parsePositionalAnswers(answerText: string, count: number): string[] {
+        const raw = normalize(answerText)
+            .replace(/^(?:final[_ ]?answer|answer|відповідь)\s*[:\-–—]\s*/i, '')
+            .trim();
+        if (!raw) return [];
+        let parts = raw.split(/[;|\n]+/).map(s => normalize(s)).filter(Boolean);
+        if (parts.length === 1 && count > 1) {
+            const commaParts = raw.split(',').map(s => normalize(s)).filter(Boolean);
+            if (commaParts.length === count) parts = commaParts;
+        }
+        return parts.slice(0, count);
+    }
+
+    function blankValue(blank: any, index: number, map: Map<string, string>, positional: string[]): string | null {
+        const keyed = map.get(String(blank.key).toUpperCase());
+        if (keyed != null) return keyed;
+        const pos = Number(blank.position || index + 1) - 1;
+        return positional[pos] != null ? positional[pos] : null;
+    }
+
+    function setGapValue(live: Element | null | undefined, input: HTMLInputElement | HTMLTextAreaElement | null, val: string): void {
+        if (live) {
+            const field = input || (live.matches('input, textarea, [contenteditable="true"]')
+                ? live
+                : live.querySelector('input[type="text"], input:not([type]), textarea, [contenteditable="true"]')) as
+                HTMLInputElement | HTMLTextAreaElement | HTMLElement | null;
+            if (field) {
+                if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+                    setNativeValue(field, val);
+                } else {
+                    field.setAttribute('contenteditable', 'true');
+                    field.textContent = val;
+                    field.dispatchEvent(new Event('input', { bubbles: true }));
+                    field.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                field.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+                return;
+            }
+        }
+        if (input) setNativeValue(input, val);
+    }
+
+    function findGapLive(meta: VseosvitaMeta, selector: string, blank: any, index: number): Element | null {
+        const scope = meta.vrQuest || document;
+        const key = String(blank.key || '');
+        const byKey = key ? scope.querySelector(`${selector}[data-key="${CSS.escape(key)}"]`) : null;
+        if (byKey) return byKey;
+        const all = Array.from(scope.querySelectorAll(selector))
+            .filter(el => !el.classList.contains('vr-fill-the-gap-select') || selector.includes('fill-the-gap-select'))
+            .filter(el => !(el as HTMLElement).hidden && el.getAttribute('aria-hidden') !== 'true');
+        const pos = Number(blank.position || index + 1) - 1;
+        return all[pos] || blank.element || null;
+    }
+
     // ── fill-in-the-gap inputs ───────────────────────────────────────
     function applyFillBlanks(meta: VseosvitaMeta, answerText: string): void {
+        const blanks = (meta.blanks || []) as any[];
         const map = parseKeyedAnswer(answerText);
-        (meta.blanks || []).forEach((blank: any) => {
-            const val = map.get(String(blank.key).toUpperCase());
+        const positional = parsePositionalAnswers(answerText, blanks.length);
+        blanks.forEach((blank, index) => {
+            const val = blankValue(blank, index, map, positional);
             if (val == null) return;
-            const live = meta.vrQuest?.querySelector(`.vr-fill-the-gap[data-key="${CSS.escape(String(blank.key))}"]`) || blank.element;
+            const live = findGapLive(meta, '.vr-fill-the-gap', blank, index);
             if (!live) return;
             const input = live.querySelector('input[type="text"], input[data-key], textarea') as HTMLInputElement | HTMLTextAreaElement | null;
-            if (input) {
-                setNativeValue(input, val);
-                input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-            } else {
-                live.setAttribute('contenteditable', 'true');
-                live.textContent = val;
-                live.dispatchEvent(new Event('input', { bubbles: true }));
-                live.dispatchEvent(new Event('change', { bubbles: true }));
-            }
+            setGapValue(live, input, val);
         });
     }
 
     // ── select-in-the-gap dropdowns ──────────────────────────────────
     function applySelectInText(meta: VseosvitaMeta, answerText: string): void {
+        const blanks = (meta.blanks || []) as any[];
         const map = parseKeyedAnswer(answerText);
-        (meta.blanks || []).forEach((blank: any) => {
-            const val = map.get(String(blank.key).toUpperCase());
+        const positional = parsePositionalAnswers(answerText, blanks.length);
+        blanks.forEach((blank, index) => {
+            const val = blankValue(blank, index, map, positional);
             if (val == null) return;
-            const live = meta.vrQuest?.querySelector(`.vr-fill-the-gap-select[data-key="${CSS.escape(String(blank.key))}"]`) || blank.element;
+            const live = findGapLive(meta, '.vr-fill-the-gap-select', blank, index);
             const select = (live?.querySelector('select') || blank.select) as HTMLSelectElement | null;
             if (select) {
                 const options = Array.from(select.options);
                 const wanted = normLower(val);
                 const option = options.find(o => normLower(o.textContent) === wanted)
+                    || options.find(o => normLower(o.value) === wanted)
                     || options.find(o => matches(o.textContent, val))
                     || options[Number(val)];
                 if (option) setNativeValue(select, option.value);
@@ -542,50 +594,157 @@ export interface VseosvitaApplyApi {
     }
 
     // ── matching: MatchQuest drag cards ─────────────────────────────
+    function matchQuestCardKind(card: Element): 'title' | 'description' | '' {
+        const cls = String(card.className || '');
+        if (/\btitle\b/i.test(cls)) return 'title';
+        if (/\bdescription\b/i.test(cls)) return 'description';
+        const inner = card.querySelector('.title, .description');
+        if (inner) {
+            const innerCls = String(inner.className || '');
+            if (/\btitle\b/i.test(innerCls)) return 'title';
+            if (/\bdescription\b/i.test(innerCls)) return 'description';
+        }
+        return '';
+    }
+
     function matchQuestCards(meta: VseosvitaMeta): { container: Element | null; left: any[]; right: any[] } {
         const saved = meta.container as Element | null;
         const container: Element | null = (saved && saved.isConnected ? saved : null)
             || meta.vrQuest?.querySelector('.question-match-quest_container')
-            || document.querySelector('.question-match-quest_container');
+            || document.querySelector('.question-match-quest_container')
+            || document.querySelector('.question-match-quest_wrap');
         if (!container) return { container: null, left: [], right: [] };
         const left: any[] = [];
         const right: any[] = [];
-        Array.from(container.querySelectorAll(':scope > .card.match-quest_card')).forEach((card: Element) => {
+        const cards = Array.from(container.querySelectorAll(
+            ':scope > .card.match-quest_card, :scope > .match-quest_card, .match-quest_card, .card.match-quest_card'
+        )).filter((card, idx, arr) => arr.indexOf(card) === idx);
+        cards.forEach((card: Element) => {
             if (card.closest('.match-quest_card-connected')) return;
-            const text = normalize(card.querySelector('.matcher_item-content-box')?.textContent) || normalize(card.textContent);
+            const kind = matchQuestCardKind(card);
+            if (!kind) return;
+            const text = normalize(card.querySelector('.matcher_item-content-box, .match-quest_card_text, .match-quest_title, .match-quest_description')?.textContent)
+                || normalize(card.textContent);
             const id = card.getAttribute('data-xd-vseosvita-match-id') || '';
             if (!text && !id) return;
-            if (card.classList.contains('title')) left.push({ text, id, element: card });
-            else if (card.classList.contains('description')) right.push({ text, id, element: card });
+            if (kind === 'title') left.push({ text, id, element: card });
+            else right.push({ text, id, element: card });
         });
+        if ((!left.length || !right.length)) {
+            container.querySelectorAll('.match-quest_left .match-quest_item, .match-quest-left .match-quest-item, [class*="match_left"] [class*="match_item"]').forEach(el => {
+                const text = normalize((el as HTMLElement).innerText || el.textContent);
+                if (text) left.push({ text, id: el.getAttribute('data-xd-vseosvita-match-id') || '', element: el });
+            });
+            container.querySelectorAll('.match-quest_right .match-quest_item, .match-quest-right .match-quest-item, [class*="match_right"] [class*="match_item"]').forEach(el => {
+                const text = normalize((el as HTMLElement).innerText || el.textContent);
+                if (text) right.push({ text, id: el.getAttribute('data-xd-vseosvita-match-id') || '', element: el });
+            });
+        }
         return { container, left, right };
+    }
+
+    function isMatchCardActive(el: Element): boolean {
+        const list = [el, ...Array.from(el.querySelectorAll('*')).slice(0, 40)];
+        return list.some(node => {
+            if (node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-pressed') === 'true') return true;
+            const cls = String(node.className || '').toLowerCase();
+            return /(?:^|[\s_-])(active|selected|chosen|connected|matched|paired|success)(?:$|[\s_-])/.test(cls);
+        });
+    }
+
+    function dispatchPointerDrag(el: EventTarget, type: string, x: number, y: number): void {
+        const init: PointerEventInit = {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window,
+            clientX: x,
+            clientY: y,
+            button: 0,
+            buttons: type === 'pointerup' ? 0 : 1,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true
+        };
+        if (typeof PointerEvent !== 'undefined') {
+            el.dispatchEvent(new PointerEvent(type, init));
+        }
+    }
+
+    async function pointerDrag(source: Element, target: Element): Promise<void> {
+        const sourceRect = source.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const sx = sourceRect.left + sourceRect.width / 2;
+        const sy = sourceRect.top + sourceRect.height / 2;
+        const tx = targetRect.left + targetRect.width / 2;
+        const ty = targetRect.top + targetRect.height / 2;
+        dispatchPointerDrag(source, 'pointerdown', sx, sy);
+        for (let step = 1; step <= 10; step++) {
+            const x = sx + ((tx - sx) * step) / 10;
+            const y = sy + ((ty - sy) * step) / 10;
+            await sleep(30);
+            dispatchPointerDrag(source, 'pointermove', x, y);
+            dispatchPointerDrag(document, 'pointermove', x, y);
+        }
+        dispatchPointerDrag(target, 'pointerup', tx, ty);
+        dispatchPointerDrag(document, 'pointerup', tx, ty);
+        await sleep(250);
+    }
+
+    async function connectMatchQuestCards(source: Element, target: Element): Promise<void> {
+        // New MatchQuest layout supports click-source then click-target as well
+        // as dragging. Try the click flow first, then fall back to a pointer drag
+        // when the source is still selected and the target has not connected.
+        click(source);
+        await sleep(320);
+        click(target);
+        await sleep(380);
+        if (source.isConnected && target.isConnected
+            && isMatchCardActive(source) && !isMatchCardActive(target)) {
+            await pointerDrag(source, target);
+            await sleep(300);
+        } else if (source.isConnected && target.isConnected
+            && !source.closest('.match-quest_card-connected') && !target.closest('.match-quest_card-connected')
+            && !isMatchCardActive(target)) {
+            await pointerDrag(source, target);
+            await sleep(300);
+        }
+    }
+
+    function resolveMatchQuestSide(items: any[], wanted: string): any | null {
+        const text = normalize(wanted);
+        if (!text) return null;
+        const numeric = text.match(/^(\d+)$/);
+        if (numeric) {
+            const index = Number(numeric[1]) - 1;
+            if (items[index]) return items[index];
+            const byIndex = items.find(item => Number(item.index) === Number(numeric[1]));
+            if (byIndex) return byIndex;
+        }
+        const letter = text.match(/^([A-ZА-ЯІЇЄҐ])$/i);
+        if (letter) {
+            const index = letterToIndex(letter[1]);
+            if (items[index]) return items[index];
+        }
+        return findFuzzy(items, item => item.text, text);
     }
 
     async function applyMatchQuestPairs(meta: VseosvitaMeta, answerText: string): Promise<void> {
         const pairs = parsePairs(answerText);
+        if (!pairs.length) return;
         for (const pair of pairs) {
-            const leftMeta = findFuzzy((meta.left || []) as any[], item => item.text, pair.left);
-            const rightMeta = findFuzzy((meta.right || []) as any[], item => item.text, pair.right);
+            const leftMeta = resolveMatchQuestSide((meta.left || []) as any[], pair.left);
+            const rightMeta = resolveMatchQuestSide((meta.right || []) as any[], pair.right);
             if (!leftMeta || !rightMeta) continue;
 
             const current = matchQuestCards(meta);
             if (!current.container) return;
-            const source = (current.left.find(item => item.id === leftMeta.id)
+            const source = (current.left.find(item => item.id && item.id === leftMeta.id)
                 || current.left.find(item => item.text === leftMeta.text))?.element as Element | undefined;
-            const target = (current.right.find(item => item.id === rightMeta.id)
+            const target = (current.right.find(item => item.id && item.id === rightMeta.id)
                 || current.right.find(item => item.text === rightMeta.text))?.element as Element | undefined;
             if (!source || !target) continue;
-
-            const sourceRect = source.getBoundingClientRect();
-            const targetRect = target.getBoundingClientRect();
-
-            // MatchQuest compares card left/top, not pointer position. The drag
-            // offset equals the pointer offset inside the source card, so moving
-            // the pointer to target.left/top + half the source card aligns the
-            // two cards exactly.
-            const clientX = targetRect.left + sourceRect.width / 2;
-            const clientY = targetRect.top + sourceRect.height / 2;
-            await dragTo(source, clientX, clientY);
+            await connectMatchQuestCards(source, target);
         }
     }
 

@@ -21,9 +21,35 @@ function findStructuredFormRoot(): Element | null {
     return null;
 }
 
+function isVisibleRoot(el: Element): boolean {
+    const style = window.getComputedStyle(el as HTMLElement);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    return (el as HTMLElement).offsetParent !== null || el.getClientRects().length > 0;
+}
+
+function visibleRoots(roots: Element[]): Element[] {
+    const visible = roots.filter(isVisibleRoot);
+    return visible.length ? visible : roots;
+}
+
 function findSingleQuestionRoot(): Element | null {
-    return document.querySelector('[id^="i-test-question-"], .v-test-question, .v-test-go-bg, .v-test-go-body, .v-test-questions-block, .test-question-text, .vseosvita-test-content')
-        || findStructuredFormRoot();
+    const selectors = [
+        '[id^="i-test-question-"]',
+        '.v-test-question',
+        '.v-test-go-bg',
+        '.v-test-go-body',
+        '.v-test-questions-block',
+        '.v-test-questions-wrapper',
+        '.vr-quest',
+        '.test-question-text',
+        '.vseosvita-test-content'
+    ];
+    for (const selector of selectors) {
+        const matches = Array.from(document.querySelectorAll(selector));
+        if (!matches.length) continue;
+        return matches.find(isVisibleRoot) || matches[0];
+    }
+    return findStructuredFormRoot();
 }
 
 // Wall-mode tests render every question into one page instead of fetching
@@ -34,15 +60,23 @@ export function detectQuestionRoots(): Element[] {
     if (wall) {
         const roots = Array.from(wall.querySelectorAll('.v-test-go-bg'))
             .filter(root => !root.parentElement?.closest('.v-test-go-bg'));
-        if (roots.length > 1) return roots;
+        if (roots.length > 1) return visibleRoots(roots);
     }
 
     const idRoots = Array.from(document.querySelectorAll('[id^="i-test-question-"]'));
-    if (idRoots.length > 1) return idRoots;
+    if (idRoots.length > 1) return visibleRoots(idRoots);
 
     const bgRoots = Array.from(document.querySelectorAll('.v-test-go-bg'))
         .filter(root => !root.parentElement?.closest('.v-test-go-bg'));
-    if (bgRoots.length > 1) return bgRoots;
+    if (bgRoots.length > 1) return visibleRoots(bgRoots);
+
+    // Some single-question pages render only the visible question wrapper
+    // while other screen wrappers stay attached in the DOM.
+    const wrappers = Array.from(document.querySelectorAll('.v-test-questions-wrapper, .vr-quest'));
+    if (wrappers.length > 1) {
+        const visible = wrappers.filter(isVisibleRoot);
+        if (visible.length === 1) return visible;
+    }
 
     const single = findSingleQuestionRoot();
     return single ? [single] : [];
@@ -56,12 +90,6 @@ export function detectQuestionData(root?: Element | null): VseosvitaQuestionData
         || questionRoot.querySelector('.v-test-questions-title');
     let text = getText(titleNode || questionRoot);
     if (!text) return null;
-
-    // Append mathematical content (MathML, KaTeX, LaTeX) if present
-    const mathText = extractMathContent(titleNode || questionRoot);
-    if (mathText) {
-        text += '\n[Math]: ' + mathText;
-    }
 
     const scope = findVrQuest(questionRoot) || questionRoot;
 
@@ -111,6 +139,30 @@ export function detectQuestionData(root?: Element | null): VseosvitaQuestionData
                 break;
             }
         }
+    }
+
+    // Fill-gap questions read much better with numbered placeholders in the
+    // question text. Older markup has data-key attributes, newer markup may
+    // only have anonymous .vr-fill-the-gap spans in DOM order.
+    if (vseosvitaMeta?.formatType === 'fill_blank' && vseosvitaMeta.blanks?.length) {
+        const source = titleNode || questionRoot;
+        const clone = source.cloneNode(true) as HTMLElement;
+        let gapIndex = 0;
+        clone.querySelectorAll('.vr-fill-the-gap').forEach(gap => {
+            if (gap.classList.contains('vr-fill-the-gap-select') || gap.querySelector('select')) return;
+            gapIndex++;
+            const placeholder = document.createElement('span');
+            placeholder.textContent = `[_____${gapIndex}]`;
+            gap.replaceWith(placeholder);
+        });
+        const placeholderText = getText(clone);
+        if (placeholderText) text = placeholderText;
+    }
+
+    // Append mathematical content (MathML, KaTeX, LaTeX) if present
+    const mathText = extractMathContent(titleNode || questionRoot);
+    if (mathText) {
+        text += '\n[Math]: ' + mathText;
     }
 
     let questionType = 'unknown';
