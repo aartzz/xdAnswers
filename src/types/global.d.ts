@@ -208,6 +208,8 @@ interface XdParsedResponse {
     /** Marks a parsed response produced by the Wordwall provider. */
     _wordwall?: boolean;
     _wordwallShort?: string;
+    /** Ready-to-render HTML answer sheet from Wordwall content model. */
+    _wordwallHtml?: string;
     /** Set when the answer came from the local answer cache. */
     _cached?: boolean;
 }

@@ -23,11 +23,13 @@ export interface WordwallDomApi {
     // script world — scrape it from the document HTML instead.
     function readPageInfo(): WordwallPageInfo | null {
         const html = document.documentElement.innerHTML;
-        const guid = html.match(/"activityGuid"\s*:\s*"([a-f0-9]{32})"/);
+        const guid = html.match(/"activityGuid"\s*:\s*"([a-f0-9]{32})"/i)
+            || html.match(/"guid"\s*:\s*"([a-f0-9]{32})"/i);
         if (!guid) return null;
-        const author = html.match(/"authorUserId"\s*:\s*(\d+)/);
+        const author = html.match(/"authorUserId"\s*:\s*(\d+)/) || html.match(/"authorId"\s*:\s*(\d+)/);
         const template = html.match(/"templateId"\s*:\s*(\d+)/);
-        const title = html.match(/"activityTitle"\s*:\s*"((?:\\.|[^"\\])*)"/);
+        const title = html.match(/"activityTitle"\s*:\s*"((?:\\.|[^"\\])*)"/)
+            || html.match(/"title"\s*:\s*"((?:\\.|[^"\\])*)"/);
         const cdn = html.match(/"userCdn"\s*:\s*"([^"]*)"/);
         return {
             authorUserId: author ? parseInt(author[1], 10) : null,

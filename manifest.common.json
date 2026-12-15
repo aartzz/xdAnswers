@@ -1806,6 +1806,17 @@
       ],
       "run_at": "document_end",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "*://wordwall.net/*",
+        "*://*.wordwall.net/*"
+      ],
+      "js": [
+        "src/providers/wordwall/page.ts"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ]
 }
