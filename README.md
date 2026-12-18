@@ -124,6 +124,7 @@ npx web-ext run -t chromium
 | Мрія | [school.mriia.gov.ua](https://school.mriia.gov.ua) | ❔️ | ✅ | ⚠️ | ✅ |
 | SchoolOS INTEGRITY | [schoolos-test.vercel.app](https://schoolos-test.vercel.app) | ❔️ | ✅ | ✅ | ✅ |
 | Testix | [testix.com.ua](https://testix.com.ua) | 🟢 | ✅ | ✅ | ✅ |
+| FluxTest | [fluxtest.fun](https://fluxtest.fun) | ❔️ | ✅ | ✅ | ✅ |
 | Amplify Classroom | [student.amplify.com](https://student.amplify.com) | ❔️ | ✅ | ➖ | ✅ |
 | S&T School | [school.smileandtask.com](https://school.smileandtask.com) | ❔️ | ✅ | ✅ | ✅ |
 

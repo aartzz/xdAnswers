@@ -192,6 +192,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         /^learning\.amplify\.com$/,
         /^(.*\.)?smileandtask\.com$/,
         /^(.*\.)?testix\.com\.ua$/,
+        /^(.*\.)?fluxtest\.fun$/,
         /^docs\.google\.com$/,
         /^forms\.office\.com$/,
     ];

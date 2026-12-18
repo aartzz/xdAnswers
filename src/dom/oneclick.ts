@@ -53,7 +53,11 @@
             // Don't re-trigger when autoSelectAnswer clicks an option inside this container
             if (window.xdAnswers._autoSelecting) return;
             // Don't trigger when user clicks an answer option — let the site handle it
-            if ((e.target as Element).closest('.question-option-inner, .test-option, .question-option-inner-content, .opt')) return;
+            const interactiveSelector = '.question-option-inner, .test-option, .question-option-inner-content, .opt, '
+                + '.test-opt-card, .test-tf-card, .match-v2-card, .test-order-row, '
+                + '.fill-v2-input, .fill-v2-input-wrap, .fill-v2-slot-wrap, .fill-v2-select-btn, .fill-v2-popover, '
+                + '.test-short-input, .test-open-textarea';
+            if ((e.target as Element).closest(interactiveSelector)) return;
             // Set flag so processQuestion guard passes
             window.xdAnswers._oneClickUserTriggered = true;
             // Scope autoSelectAnswer to this container only

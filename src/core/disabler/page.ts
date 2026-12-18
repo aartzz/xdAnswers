@@ -20,6 +20,16 @@ import { getDisablerOptions } from './options';
     const options = getDisablerOptions();
     const active = Object.keys(options).filter(key => options[key as keyof typeof options]);
 
+    // FluxTest installs dynamically activated proxies in its MAIN-world early
+    // script (src/providers/fluxtest/early.ts) before the app captures native
+    // APIs. Its integrity check compares captured native references with the
+    // current prototypes, so the generic re-definitions must not replace them.
+    const earlyGuard = (window as any).__xdAnswersFluxtestGuard;
+    if (earlyGuard) {
+        console.log('[xdAnswers Disabler] Active options:', active.join(', ') || 'none');
+        return;
+    }
+
     // Each module re-reads the same snapshot, so provider patches can gate the
     // same flags without another bridge.
     if (options.stealth) installStealthGuard();
